@@ -1,0 +1,544 @@
+(() => {
+'use strict';
+const Q = window.QUESTIONS;
+const RV = Q.concat(window.REVIEW_Q || []);
+const BY = Object.fromEntries(RV.map(q => [q.id, q]));
+const CRS = window.COURSE, KEY = CRS.key;
+const LET = 'ABCDEFGH';
+const APP_NAME = CRS.app;
+const COURSE = CRS.name;
+
+/* ---------- icons ---------- */
+const P = {
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
+  book: '<path d="M4 4h10a4 4 0 014 4v12H8a4 4 0 01-4-4z"/><path d="M4 16a4 4 0 014-4h10"/>',
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  cog: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
+  code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>',
+  cloud: '<path d="M7 18a4.5 4.5 0 01-.6-8.96A6 6 0 0118 9.5a4 4 0 01-.5 8.5z"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  left: '<path d="M15 5l-7 7 7 7"/>',
+  right: '<path d="M9 5l7 7-7 7"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0zM17 5h3v2a3 3 0 01-3 3M7 5H4v2a3 3 0 003 3"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5h.01"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  play: '<path d="M7 4l13 8-13 8z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  dl: '<path d="M12 3v12m0 0l-4-4m4 4l4-4M4 20h16"/>',
+  ul: '<path d="M12 15V3m0 0L8 7m4-4l4 4M4 20h16"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  inbox: '<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/>',
+  refresh: '<path d="M20 11a8 8 0 10-2.3 6M20 4v7h-7"/>',
+  graduate: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5M22 9v6"/>'
+};
+const ic = (n, s) => `<svg viewBox="0 0 24 24"${s ? ` style="width:${s}px;height:${s}px"` : ''}>${P[n]}</svg>`;
+
+/* ---------- state ---------- */
+const DEF = () => ({ stats: {}, flags: {}, history: [], session: null,
+  settings: { theme: 'auto', shuffle: true, examCount: 50, examMin: 60, pass: 5, sound: true } });
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY));
+    if (d && typeof d === 'object') { const b = DEF(); return { ...b, ...d, settings: { ...b.settings, ...(d.settings || {}) } }; }
+  } catch (e) {}
+  return DEF();
+}
+let S = load();
+let memoryOnly = false;
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch (e) { if (!memoryOnly) { memoryOnly = true; toast('Không lưu được tiến độ (bộ nhớ trình duyệt bị chặn)'); } }
+}
+
+/* ---------- utils ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const shuf = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const mmss = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s % 60).padStart(2, '0'); };
+const fdate = t => new Date(t).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const plural = (n, w) => `${n} ${w}`;
+
+function toast(m) {
+  document.querySelectorAll('.toast').forEach(e => e.remove());
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2600);
+}
+function modal(html, cls = '') {
+  return new Promise(res => {
+    const o = document.createElement('div'); o.className = 'ov'; o.innerHTML = `<div class="modal ${cls}" role="dialog" aria-modal="true">${html}</div>`;
+    const close = v => { o.remove(); res(v); };
+    o.addEventListener('click', e => { if (e.target === o) close(false); const b = e.target.closest('[data-v]'); if (b) close(b.dataset.v === '1'); });
+    o.addEventListener('keydown', e => { if (e.key === 'Escape') close(false); });
+    document.body.appendChild(o); (o.querySelector('[data-v="1"]') || o).focus?.();
+  });
+}
+const confirmBox = ({ title, text, ok = 'Xác nhận', danger = false, cancel = 'Huỷ' }) =>
+  modal(`<h3>${esc(title)}</h3><p>${text}</p><div class="row"><button class="btn" data-v="0">${cancel}</button><button class="btn ${danger ? 'dng' : 'pri'}" data-v="1">${ok}</button></div>`);
+
+/* ---------- theme ---------- */
+const mq = matchMedia('(prefers-color-scheme: dark)');
+function theme() {
+  const t = S.settings.theme;
+  document.documentElement.dataset.theme = t === 'auto' ? (mq.matches ? 'dark' : 'light') : t;
+}
+mq.addEventListener?.('change', theme);
+
+/* ---------- domain ---------- */
+const stat = id => S.stats[id] || { n: 0, c: 0, last: null };
+const status = id => { const s = stat(id); return s.n === 0 ? 'new' : s.last ? 'ok' : 'bad'; };
+let _ac;
+function sfx(kind) {
+  if (!S.settings.sound) return;
+  try {
+    _ac = _ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (_ac.state === 'suspended') _ac.resume();
+    const seq = kind === 'ok' ? [[660, 0, .12], [880, .1, .2]] : kind === 'bad' ? [[220, 0, .16], [165, .14, .25]] : [[520, 0, .05]];
+    const t0 = _ac.currentTime;
+    seq.forEach(([f, d, l]) => {
+      const o = _ac.createOscillator(), g = _ac.createGain();
+      o.type = kind === 'bad' ? 'sawtooth' : 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(kind === 'bad' ? .08 : .15, t0 + d + .01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + l);
+      o.connect(g); g.connect(_ac.destination); o.start(t0 + d); o.stop(t0 + d + l + .02);
+    });
+  } catch (e) {}
+}
+function record(id, ok) {
+  const s = stat(id); S.stats[id] = { n: s.n + 1, c: s.c + (ok ? 1 : 0), last: ok, ts: Date.now() };
+}
+const isRight = (q, sel) => same(sel || [], q.ans);
+function newSession(type, qids, limitSec = 0) {
+  const opts = {};
+  qids.forEach(id => { const ks = BY[id].opts.map(o => o.k); opts[id] = S.settings.shuffle ? shuf(ks) : ks; });
+  return { id: uid(), type, qids, opts, ans: {}, checked: {}, idx: 0, start: Date.now(), limit: limitSec, finished: false, end: 0 };
+}
+function poolFor(f) {
+  const ids = Q.map(q => q.id);
+  return ids.filter(id => f === 'all' || (f === 'new' && status(id) === 'new') || (f === 'bad' && status(id) === 'bad') ||
+    (f === 'ok' && status(id) === 'ok') || (f === 'flag' && S.flags[id]));
+}
+function counts() {
+  const c = { all: Q.length, new: 0, bad: 0, ok: 0, flag: 0 };
+  Q.forEach(q => { c[status(q.id)]++; if (S.flags[q.id]) c.flag++; });
+  return c;
+}
+function finalize(s) {
+  s.finished = true; s.end = Date.now();
+  let correct = 0, answered = 0;
+  s.qids.forEach(id => {
+    const a = s.ans[id] || [], q = BY[id];
+    if (a.length) answered++;
+    if (isRight(q, a)) correct++;
+    if (s.type === 'exam' && a.length) record(id, isRight(q, a));
+  });
+  s.correct = correct; s.answered = answered;
+  s.score = +(correct / s.qids.length * 10).toFixed(2);
+  s.pass = S.settings.pass;
+  S.history.unshift(s); S.history = S.history.slice(0, 60);
+  S.session = null; save();
+  return s;
+}
+
+/* ---------- routing ---------- */
+let tick = null;
+const route = () => (location.hash.slice(2) || '').split('/');
+function go(h) { if (location.hash === h) render(); else location.hash = h; }
+window.addEventListener('hashchange', render);
+
+const NAV = [
+  ['', 'home', 'Tổng quan'], ['practice', 'book', 'Luyện tập'], ['review', 'graduate', 'Ôn tập'], ['exam', 'timer', 'Thi thử'],
+  ['bank', 'list', 'Câu hỏi'], ['history', 'clock', 'Lịch sử'], ['settings', 'cog', 'Cài đặt']
+];
+function courseSwitch(cls = '') {
+  return `<div class="cswitch ${cls}" role="group" aria-label="Chọn môn học">${Object.values(window.COURSES).map(c =>
+    `<button class="${c.id === CRS.id ? 'on' : ''}" data-a="course" data-c="${c.id}" ${c.id === CRS.id ? 'aria-current="true"' : ''}>${ic(c.icon, 15)}<span>${c.short}</span></button>`).join('')}</div>`;
+}
+function shell(active, body) {
+  const bad = counts().bad;
+  return `<div class="shell"><nav class="side" aria-label="Điều hướng">
+    <div class="brand"><div class="logo">${ic(CRS.icon)}</div><div><b>${APP_NAME}</b><span>${COURSE}</span></div></div>
+    ${courseSwitch()}
+    ${NAV.map(([h, i, l]) => `<button class="nav-l ${active === h ? 'on' : ''}" data-a="nav" data-h="#/${h}">${ic(i)}<span>${l}</span>${h === 'bank' && bad ? `<em class="bd" style="font-style:normal" title="Câu làm sai">${bad}</em>` : ''}</button>`).join('')}
+    <div class="sp"></div><div class="side-foot">${Q.length} câu · lưu tự động trên thiết bị</div></nav>
+    <div class="main"><div class="top"><div class="logo">${ic(CRS.icon)}</div><b>${APP_NAME}</b>${courseSwitch('sm')}</div>${body}</div></div>`;
+}
+const page = (t, sub, inner, right = '') =>
+  `<div class="page"><div class="ph"><div><h1>${t}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${right}</div>${inner}</div>`;
+
+function render() {
+  clearInterval(tick); tick = null;
+  const [r, a] = route();
+  const s = S.session;
+  document.body.classList.toggle('running', r === 'run');
+  let html, active = r;
+  if (r === 'run') {
+    if (!s) return go('#/');
+    if (s.type === 'exam' && s.limit && Date.now() - s.start >= s.limit * 1000) { const f = finalize(s); toast('Hết giờ — bài thi đã được nộp tự động'); return go('#/result/' + f.id); }
+    $('#app').innerHTML = runView(s); startTimer(s); window.scrollTo(0, 0); return;
+  }
+  if (r === '') html = shell('', vHome());
+  else if (r === 'practice') html = shell('practice', vPractice());
+  else if (r === 'review') html = shell('review', vReview());
+  else if (r === 'exam') html = shell('exam', vExam());
+  else if (r === 'bank') html = shell('bank', vBank());
+  else if (r === 'history') html = shell('history', vHistory());
+  else if (r === 'settings') html = shell('settings', vSettings());
+  else if (r === 'result') { const h = S.history.find(x => x.id === a); if (!h) return go('#/history'); html = shell('history', vResult(h)); active = 'history'; }
+  else return go('#/');
+  $('#app').innerHTML = html; window.scrollTo(0, 0);
+  if (r === 'bank') bankList();
+}
+
+/* ---------- views: home ---------- */
+function vHome() {
+  const c = counts(), n = Q.length, s = S.session;
+  const tot = Object.values(S.stats).reduce((x, y) => ({ n: x.n + y.n, c: x.c + y.c }), { n: 0, c: 0 });
+  const acc = tot.n ? Math.round(tot.c / tot.n * 100) : 0;
+  const exams = S.history.filter(h => h.type === 'exam');
+  const best = exams.length ? Math.max(...exams.map(h => h.score)) : null;
+  const seen = n - c.new;
+  let hero, heroBtns;
+  if (s) {
+    const done = s.qids.filter(id => (s.ans[id] || []).length).length;
+    hero = `<h2>Bạn đang làm dở ${s.type === 'exam' ? 'một bài thi thử' : 'một phiên luyện tập'}</h2><p>Đã trả lời ${done}/${s.qids.length} câu. Tiếp tục để không mất tiến độ.</p>`;
+    heroBtns = `<button class="btn lg" data-a="nav" data-h="#/run">${ic('play')} Tiếp tục</button>`;
+  } else {
+    hero = `<h2>${seen ? 'Tiếp tục hành trình ôn thi' : 'Chào mừng đến với ' + APP_NAME}</h2>
+      <p>${seen ? `Bạn đã học ${seen}/${n} câu với độ chính xác ${acc}%.${c.bad ? ` Còn ${c.bad} câu cần ôn lại.` : ''}` : `Bộ ${n} câu trắc nghiệm môn ${COURSE}. Bắt đầu luyện tập hoặc làm thử một đề thi như thật.`}</p>`;
+    heroBtns = `<button class="btn lg" data-a="nav" data-h="#/practice">${ic('book')} Luyện tập</button><button class="btn lg out" data-a="nav" data-h="#/exam">${ic('timer')} Thi thử</button>`;
+  }
+  const pc = x => n ? x / n * 100 : 0;
+  const recent = exams.slice(0, 8).reverse();
+  const bars = recent.length
+    ? `<div class="bars">${recent.map(h => `<div class="bar" title="${h.score}/10"><b>${h.score}</b><i class="${h.score < h.pass ? 'f' : ''}" style="height:${Math.max(4, h.score * 10)}%"></i><span>${new Date(h.end).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}</span></div>`).join('')}</div>`
+    : `<div class="empty">${ic('trophy')}<p>Chưa có bài thi thử nào.<br>Làm một đề để theo dõi điểm số tại đây.</p></div>`;
+  const kpi = (i, v, l) => `<div class="card kpi"><div class="ic">${ic(i)}</div><div class="v">${v}</div><div class="l">${l}</div></div>`;
+  const act = (cls, i, t, d, h) => `<button class="act" data-a="nav" data-h="${h}"><div class="ic ${cls}">${ic(i)}</div><div><b>${t}</b><span>${d}</span></div></button>`;
+  return page('Tổng quan', `Môn ${COURSE} · ${n} câu hỏi`, `
+    <div class="grid" style="gap:20px">
+      <div class="card hero"><div>${hero}</div><div class="row">${heroBtns}</div></div>
+      <div class="grid g4">${kpi('layers', `${seen}<small class="muted" style="font-size:15px;font-weight:500">/${n}</small>`, 'Câu đã học')}${kpi('target', acc + '%', 'Độ chính xác')}${kpi('timer', exams.length, 'Bài thi thử')}${kpi('trophy', best === null ? '—' : best, 'Điểm cao nhất /10')}</div>
+      <div class="grid g-main">
+        <div class="card"><h2>${ic('layers')} Mức độ nắm vững</h2>
+          <div class="seg" role="img" aria-label="Phân bố mức độ nắm vững"><i style="width:${pc(c.ok)}%;background:var(--ok)"></i><i style="width:${pc(c.bad)}%;background:var(--bad)"></i></div>
+          <div class="legend"><span><i class="dot" style="background:var(--ok)"></i>Đã nắm <b>${c.ok}</b></span><span><i class="dot" style="background:var(--bad)"></i>Cần ôn lại <b>${c.bad}</b></span><span><i class="dot" style="background:var(--line-2)"></i>Chưa làm <b>${c.new}</b></span></div>
+          <div class="row" style="margin-top:18px"><button class="btn sm" data-a="quick" data-f="bad" ${c.bad ? '' : 'disabled'}>${ic('refresh', 15)} Ôn lại câu sai</button><button class="btn sm" data-a="quick" data-f="new" ${c.new ? '' : 'disabled'}>${ic('play', 15)} Học câu mới</button></div></div>
+        <div class="card"><h2>${ic('trophy')} Điểm các bài thi gần đây</h2>${bars}</div>
+      </div>
+      <div class="grid g3">
+        ${act('a', 'book', 'Luyện tập', 'Xem đáp án & giải thích ngay sau mỗi câu', '#/practice')}
+        ${act('b', 'timer', 'Thi thử', 'Đề ngẫu nhiên, bấm giờ như thi thật', '#/exam')}
+        ${act('c', 'bookmark', 'Câu đã đánh dấu', `${c.flag} câu cần xem lại`, '#/bank')}
+      </div>
+    </div>`);
+}
+
+/* ---------- views: practice ---------- */
+let PF = 'all', PORDER = 'random', BF = 'all', BQ = '';
+const FILT = [['all', 'layers', 'Tất cả câu hỏi', 'a'], ['new', 'inbox', 'Chưa làm', 'a'], ['bad', 'alert', 'Làm sai gần nhất', 'd'], ['ok', 'check', 'Đã nắm vững', 'b'], ['flag', 'bookmark', 'Đã đánh dấu', 'c']];
+function vPractice() {
+  const c = counts();
+  if (!c[PF]) PF = 'all';
+  const s = S.session;
+  return page('Luyện tập', 'Xem đáp án và lời giải ngay sau mỗi câu trả lời.', `
+    ${s ? `<div class="card" style="margin-bottom:18px;border-color:var(--warn-line);background:var(--warn-bg)"><div class="row" style="justify-content:space-between"><span><b>Bạn có một ${s.type === 'exam' ? 'bài thi' : 'phiên luyện tập'} chưa hoàn thành.</b> <span class="muted">Bắt đầu phiên mới sẽ thay thế nó.</span></span><button class="btn sm" data-a="nav" data-h="#/run">Tiếp tục</button></div></div>` : ''}
+    <div class="grid g-main"><div class="card"><h2>Chọn nhóm câu hỏi</h2>
+      <div class="opts-grid">${FILT.map(([k, i, l, cl]) => `<button class="sel ${PF === k ? 'on' : ''} ${c[k] ? '' : 'dis'}" data-a="pf" data-f="${k}"><div class="ic ${cl}" style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center">${ic(i)}</div><span>${l}</span><span class="n">${c[k]}</span></button>`).join('')}</div>
+      <div class="field" style="margin:22px 0 0"><span class="lbl">Thứ tự</span><div class="tabs" style="align-self:flex-start"><button class="tab ${PORDER === 'random' ? 'on' : ''}" data-a="po" data-o="random">Ngẫu nhiên</button><button class="tab ${PORDER === 'seq' ? 'on' : ''}" data-a="po" data-o="seq">Theo thứ tự</button></div></div></div>
+      <div class="card"><h2>${ic('target')} Phiên luyện tập</h2><div class="kpi"><div class="v">${c[PF]} câu</div><div class="l">${FILT.find(f => f[0] === PF)[2]}</div></div>
+        <ul class="rules" style="margin:16px 0 22px"><li>Câu 1 đáp án: chọn là chấm điểm ngay.</li><li>Câu nhiều đáp án: bấm “Kiểm tra”.</li><li>Phím tắt: <span class="kbd">A</span>–<span class="kbd">F</span> chọn, <span class="kbd">←</span> <span class="kbd">→</span> chuyển câu.</li></ul>
+        <button class="btn pri lg" style="width:100%" data-a="start-practice" ${c[PF] ? '' : 'disabled'}>${ic('play')} Bắt đầu luyện tập</button></div></div>`);
+}
+
+/* ---------- views: review (ôn tập theo chủ đề) ---------- */
+function vReview() {
+  const T = window.TOPICS || [], s = S.session;
+  const of = k => RV.filter(q => q.topic === k);
+  const card = t => {
+    const qs = of(t.k), done = qs.filter(q => stat(q.id).n).length, ok = qs.filter(q => status(q.id) === 'ok').length;
+    return `<div class="card"><h2>${esc(t.t)}</h2><div class="muted sm" style="margin-bottom:10px">${qs.length} câu · đã làm ${done} · đang đúng ${ok}</div>
+      <div class="prog" style="margin-bottom:12px"><i style="width:${qs.length ? ok / qs.length * 100 : 0}%"></i></div>
+      <ul class="rules" style="margin:0 0 16px">${t.note.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+      <div class="row"><button class="btn pri" data-a="rv-start" data-t="${t.k}">${ic('play', 16)} Ôn chủ đề (${qs.length} câu)</button></div></div>`;
+  };
+  return page('Ôn tập', 'Bộ ôn tập ' + RV.length + ' câu chia theo chủ đề, kèm tóm tắt kiến thức cần nhớ. Xem đáp án và lời giải ngay sau mỗi câu.', `
+    ${s ? `<div class="card" style="margin-bottom:18px;border-color:var(--warn-line);background:var(--warn-bg)"><div class="row" style="justify-content:space-between"><span><b>Bạn có một phiên chưa hoàn thành.</b> <span class="muted">Bắt đầu phiên mới sẽ thay thế nó.</span></span><button class="btn sm" data-a="nav" data-h="#/run">Tiếp tục</button></div></div>` : ''}
+    <div class="card" style="margin-bottom:18px"><div class="row" style="justify-content:space-between"><span><b>Ôn toàn bộ ${RV.length} câu</b><div class="muted sm">Tách riêng với bộ đề gốc dùng cho Luyện tập / Thi thử</div></span><button class="btn pri lg" data-a="rv-start" data-t="all">${ic('play')} Ôn cả bộ</button></div></div>
+    <div class="grid g2" style="align-items:start">${T.map(card).join('')}</div>`);
+}
+
+/* ---------- views: exam ---------- */
+function vExam() {
+  const st = S.settings, max = Q.length, s = S.session;
+  const cnt = clamp(st.examCount, 5, max);
+  return page('Thi thử', 'Mô phỏng bài thi thật: đề ngẫu nhiên, đếm ngược thời gian, chỉ có đáp án sau khi nộp bài.', `
+    ${s ? `<div class="card" style="margin-bottom:18px;border-color:var(--warn-line);background:var(--warn-bg)"><div class="row" style="justify-content:space-between"><span><b>Bạn có một ${s.type === 'exam' ? 'bài thi' : 'phiên luyện tập'} chưa hoàn thành.</b> <span class="muted">Bắt đầu bài mới sẽ thay thế nó.</span></span><button class="btn sm" data-a="nav" data-h="#/run">Tiếp tục</button></div></div>` : ''}
+    <div class="grid g-main"><div class="card"><h2>Cấu hình đề thi</h2>
+      <div class="grid g2"><div class="field"><label for="ec">Số câu hỏi (5–${max})</label><div class="num"><input id="ec" type="number" min="5" max="${max}" value="${cnt}"><span class="muted sm">câu</span></div></div>
+      <div class="field"><label for="em">Thời gian làm bài</label><div class="num"><input id="em" type="number" min="5" max="300" value="${st.examMin}"><span class="muted sm">phút</span></div></div></div>
+      <div class="switch"><div><b>Xáo trộn đáp án</b><div class="muted sm">Thứ tự A–D thay đổi ở mỗi lần làm</div></div><button class="tg ${st.shuffle ? 'on' : ''}" data-a="tg-shuffle" role="switch" aria-checked="${st.shuffle}" aria-label="Xáo trộn đáp án"></button></div></div>
+      <div class="card"><h2>${ic('alert')} Quy chế</h2><ul class="rules"><li>Đề gồm câu hỏi chọn ngẫu nhiên từ ngân hàng ${max} câu.</li><li>Có thể đánh dấu câu và quay lại chỉnh sửa tới khi nộp.</li><li>Hết giờ bài thi sẽ tự động nộp.</li><li>Điểm đạt: từ ${st.pass}/10.</li><li>Tiến độ được lưu — tải lại trang không mất bài.</li></ul>
+        <button class="btn pri lg" style="width:100%;margin-top:18px" data-a="start-exam">${ic('play')} Bắt đầu làm bài</button></div></div>`);
+}
+
+/* ---------- views: bank ---------- */
+function vBank() {
+  const c = counts();
+  const chips = [['all', 'Tất cả'], ['new', 'Chưa làm'], ['bad', 'Làm sai'], ['ok', 'Đã nắm'], ['flag', 'Đã đánh dấu']];
+  return page('Ngân hàng câu hỏi', 'Tra cứu toàn bộ câu hỏi kèm đáp án và giải thích.', `
+    <div class="card"><div class="row" style="margin-bottom:14px;justify-content:space-between">
+      <div class="tabs" style="flex-wrap:wrap">${chips.map(([k, l]) => `<button class="tab ${BF === k ? 'on' : ''}" data-a="bf" data-f="${k}">${l} <span class="muted">${c[k]}</span></button>`).join('')}</div>
+      <button class="btn sm pri" data-a="bank-practice">${ic('play', 15)} Luyện tập nhóm này</button></div>
+      <input type="search" id="bq" placeholder="Tìm theo nội dung câu hỏi hoặc đáp án…" value="${esc(BQ)}" aria-label="Tìm kiếm">
+      <div id="bank-list" style="margin-top:8px"></div></div>`);
+}
+const bankOpen = new Set();
+function bankIds() {
+  const q = BQ.trim().toLowerCase();
+  return poolFor(BF).filter(id => { if (!q) return true; const x = BY[id]; return (x.q + ' ' + x.opts.map(o => o.t).join(' ')).toLowerCase().includes(q); });
+}
+function bankList() {
+  const el = $('#bank-list'); if (!el) return;
+  const ids = bankIds();
+  if (!ids.length) { el.innerHTML = `<div class="empty">${ic('search')}<p>Không có câu hỏi phù hợp.</p></div>`; return; }
+  const lab = { new: ['', 'Chưa làm'], ok: ['ok', 'Đã nắm'], bad: ['bad', 'Làm sai'] };
+  el.innerHTML = ids.map(id => {
+    const q = BY[id], st = status(id), open = bankOpen.has(id);
+    return `<div class="bq" data-a="bank-toggle" data-id="${id}"><span class="no">#${id}</span><div class="t">
+      <div style="font-weight:600;white-space:pre-wrap">${esc(q.q)}</div>
+      <div class="row" style="margin-top:8px"><span class="chip ${lab[st][0]}">${lab[st][1]}</span>${q.multi ? '<span class="chip brand">Nhiều đáp án</span>' : ''}${q.img ? '<span class="chip">Có hình</span>' : ''}${S.flags[id] ? '<span class="chip warn">Đã đánh dấu</span>' : ''}</div>
+      ${open ? `<div style="margin-top:14px" data-stop>${q.img ? `<img class="qimg" src="${q.img}" alt="Hình minh hoạ câu ${id}" data-a="zoom" data-src="${q.img}">` : ''}${q.opts.map((o, i) => `<div class="ans lock ${q.ans.includes(o.k) ? 'right' : ''}" style="margin-bottom:8px;padding:10px 14px"><span class="k">${LET[i]}</span><span class="t">${esc(o.t)}</span>${q.ans.includes(o.k) ? `<span class="m">${ic('check')}</span>` : ''}</div>`).join('')}
+      <div class="expl"><div class="h">Giải thích</div>${esc(q.ex)}</div>
+      <div class="row" style="margin-top:12px"><button class="btn sm ${S.flags[id] ? 'flagb on' : ''}" data-a="bank-flag" data-id="${id}">${ic('flag', 15)} ${S.flags[id] ? 'Bỏ đánh dấu' : 'Đánh dấu'}</button></div></div>` : ''}
+    </div></div>`;
+  }).join('');
+}
+
+/* ---------- views: history & result ---------- */
+function vHistory() {
+  const h = S.history;
+  const body = h.length ? `<div class="card"><div class="list">${h.map(x => `<div class="li" style="cursor:pointer" data-a="nav" data-h="#/result/${x.id}">
+      <div class="ic ${x.type === 'exam' ? (x.score >= x.pass ? 'b' : 'd') : 'a'}" style="width:40px;height:40px;border-radius:11px;display:grid;place-items:center">${ic(x.type === 'exam' ? 'timer' : 'book')}</div>
+      <div class="grow"><b>${x.type === 'exam' ? 'Thi thử' : 'Luyện tập'}</b> <span class="chip ${x.type === 'exam' ? (x.score >= x.pass ? 'ok' : 'bad') : ''}">${x.type === 'exam' ? (x.score >= x.pass ? 'Đạt' : 'Chưa đạt') : x.answered + '/' + x.qids.length + ' câu'}</span><div class="muted sm">${fdate(x.end)} · ${x.correct}/${x.qids.length} câu đúng · ${mmss((x.end - x.start) / 1000)}</div></div>
+      <div class="score">${x.score}</div>${ic('right')}</div>`).join('')}</div></div>`
+    : `<div class="card empty">${ic('clock')}<p>Chưa có lịch sử làm bài.<br>Hoàn thành một phiên luyện tập hoặc bài thi để xem tại đây.</p></div>`;
+  return page('Lịch sử', 'Các bài thi thử và phiên luyện tập đã hoàn thành.', body,
+    h.length ? `<button class="btn sm dng" data-a="clear-history">${ic('trash', 15)} Xoá lịch sử</button>` : '');
+}
+
+let RF = 'all';
+function vResult(h) {
+  const total = h.qids.length, wrong = h.qids.filter(id => (h.ans[id] || []).length && !isRight(BY[id], h.ans[id])).length;
+  const skip = h.qids.filter(id => !(h.ans[id] || []).length).length;
+  const passed = h.score >= h.pass, circ = 2 * Math.PI * 70, col = passed ? 'var(--ok)' : 'var(--bad)';
+  const kinds = [['all', 'Tất cả', total], ['bad', 'Sai', wrong], ['skip', 'Bỏ trống', skip], ['flag', 'Đã đánh dấu', h.qids.filter(id => S.flags[id]).length]];
+  const items = h.qids.map((id, n) => ({ id, n })).filter(({ id }) => {
+    const a = h.ans[id] || [], ok = isRight(BY[id], a);
+    return RF === 'all' || (RF === 'bad' && a.length && !ok) || (RF === 'skip' && !a.length) || (RF === 'flag' && S.flags[id]);
+  });
+  return page(h.type === 'exam' ? 'Kết quả bài thi' : 'Kết quả luyện tập', fdate(h.end), `
+    <div class="card" style="margin-bottom:20px"><div class="res">
+      <div class="ring"><svg viewBox="0 0 170 170"><circle cx="85" cy="85" r="70" stroke="var(--line)"/><circle cx="85" cy="85" r="70" stroke="${col}" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - h.score / 10)}"/></svg><div class="c"><b>${h.score}</b><span>trên thang 10</span></div></div>
+      <div><div class="row"><h2 style="font-size:22px;margin:0">${h.type === 'exam' ? (passed ? 'Chúc mừng, bạn đã đạt!' : 'Chưa đạt, cố gắng thêm nhé!') : 'Hoàn thành phiên luyện tập'}</h2>${h.type === 'exam' ? `<span class="chip ${passed ? 'ok' : 'bad'}">${passed ? 'Đạt' : 'Chưa đạt'} · mốc ${h.pass}</span>` : ''}</div>
+      <p class="muted" style="margin-top:4px">${h.correct}/${total} câu đúng${h.limit ? ` · giới hạn ${Math.round(h.limit / 60)} phút` : ''}</p>
+      <div class="stats"><div><b style="color:var(--ok)">${h.correct}</b><span>Đúng</span></div><div><b style="color:var(--bad)">${wrong}</b><span>Sai</span></div><div><b>${skip}</b><span>Bỏ trống</span></div><div><b>${mmss((h.end - h.start) / 1000)}</b><span>Thời gian</span></div></div>
+      <div class="row" style="margin-top:18px"><button class="btn pri" data-a="retry-wrong" data-id="${h.id}" ${wrong + skip ? '' : 'disabled'}>${ic('refresh', 16)} Luyện lại câu sai</button><button class="btn" data-a="nav" data-h="#/exam">${ic('timer', 16)} Làm đề mới</button></div></div></div></div>
+    <div class="row" style="justify-content:space-between;margin-bottom:14px"><h2 style="font-size:18px">Xem lại bài làm</h2><div class="tabs" style="flex-wrap:wrap">${kinds.map(([k, l, n]) => `<button class="tab ${RF === k ? 'on' : ''}" data-a="rf" data-f="${k}">${l} <span class="muted">${n}</span></button>`).join('')}</div></div>
+    <div class="grid">${items.length ? items.map(({ id, n }) => `<div class="card qcard" style="padding:22px">${qBody(BY[id], h.opts[id], h.ans[id] || [], true, n + 1, total, id)}</div>`).join('') : `<div class="card empty">${ic('check')}<p>Không có câu nào trong mục này.</p></div>`}</div>`);
+}
+
+/* ---------- views: settings ---------- */
+function vSettings() {
+  const st = S.settings;
+  const th = [['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']];
+  return page('Cài đặt', 'Tuỳ chỉnh giao diện và quản lý dữ liệu học tập.', `
+    <div class="grid g2" style="align-items:start"><div class="card"><h2>Giao diện & làm bài</h2>
+      <div class="field"><span class="lbl">Chủ đề</span><div class="tabs" style="align-self:flex-start">${th.map(([k, l]) => `<button class="tab ${st.theme === k ? 'on' : ''}" data-a="theme" data-t="${k}">${l}</button>`).join('')}</div></div>
+      <div class="switch"><div><b>Xáo trộn đáp án</b><div class="muted sm">Áp dụng cho phiên mới</div></div><button class="tg ${st.shuffle ? 'on' : ''}" data-a="tg-shuffle" role="switch" aria-checked="${st.shuffle}" aria-label="Xáo trộn đáp án"></button></div>
+      <div class="switch"><div><b>Âm thanh</b><div class="muted sm">Tiếng đúng / sai khi chọn đáp án</div></div><button class="tg ${st.sound ? 'on' : ''}" data-a="tg-sound" role="switch" aria-checked="${st.sound}" aria-label="Âm thanh"></button></div>
+      <div class="switch"><div><b>Điểm đạt</b><div class="muted sm">Thang điểm 10</div></div><input id="sp" type="number" min="1" max="10" step="0.5" value="${st.pass}" style="width:80px"></div></div>
+      <div class="card"><h2>Dữ liệu</h2><p class="muted sm" style="margin-bottom:16px">Tiến độ được lưu trong trình duyệt của bạn. Hãy xuất file để sao lưu hoặc chuyển sang thiết bị khác.</p>
+      <div class="row"><button class="btn" data-a="export">${ic('dl', 16)} Xuất tiến độ</button><button class="btn" data-a="import">${ic('ul', 16)} Nhập tiến độ</button><button class="btn dng" data-a="reset">${ic('trash', 16)} Xoá toàn bộ</button></div>
+      <input type="file" id="imp" accept="application/json" hidden></div></div>`);
+}
+
+/* ---------- runner ---------- */
+function qBody(q, order, sel, reveal, no, total, id) {
+  const opts = order.map(k => q.opts.find(o => o.k === k));
+  const ok = isRight(q, sel);
+  return `<div class="qmeta"><span class="no">Câu ${no}/${total}</span><span class="chip">#${q.id}</span>${q.multi ? `<span class="chip brand">Chọn ${q.ans.length} đáp án</span>` : ''}
+    ${reveal && sel.length ? `<span class="chip ${ok ? 'ok' : 'bad'}">${ok ? 'Đúng' : 'Sai'}</span>` : reveal ? '<span class="chip warn">Bỏ trống</span>' : ''}
+    <button class="btn sm flagb ${S.flags[id] ? 'on' : ''}" data-a="flag" data-id="${id}" title="Phím F">${ic('flag', 15)} Đánh dấu</button></div>
+    <div class="qtext">${esc(q.q)}</div>
+    ${q.img ? `<img class="qimg" src="${q.img}" alt="Hình minh hoạ câu ${q.id}" data-a="zoom" data-src="${q.img}">` : ''}
+    ${!reveal ? `<div class="hint">${q.multi ? `Chọn ${q.ans.length} đáp án đúng` : 'Chọn 1 đáp án đúng'}</div>` : '<div style="height:12px"></div>'}
+    ${opts.map((o, i) => {
+      const picked = sel.includes(o.k), right = q.ans.includes(o.k);
+      const cls = reveal ? (right ? 'right' : picked ? 'wrong' : '') + ' lock' : picked ? 'picked' : '';
+      return `<button class="ans ${cls}" ${reveal ? 'tabindex="-1"' : `data-a="pick" data-k="${o.k}" aria-pressed="${picked}"`}><span class="k">${LET[i]}</span><span class="t">${esc(o.t)}</span>${reveal && (right || picked) ? `<span class="m">${ic(right ? 'check' : 'x')}</span>` : ''}</button>`;
+    }).join('')}
+    ${reveal ? `<div class="expl ${sel.length ? (ok ? 'ok' : 'bad') : ''}"><div class="h">${ic(ok ? 'check' : 'target')} Đáp án đúng: ${q.opts.filter(o => q.ans.includes(o.k)).map(o => LET[order.indexOf(o.k)]).sort().join(', ')}</div>${esc(q.ex)}</div>` : ''}`;
+}
+
+function runView(s) {
+  const id = s.qids[s.idx], q = BY[id], sel = s.ans[id] || [];
+  const exam = s.type === 'exam', practice = !exam;
+  const reveal = practice && s.checked[id];
+  const done = s.qids.filter(i => (s.ans[i] || []).length).length;
+  const checkedN = Object.keys(s.checked).length;
+  const flagged = s.qids.filter(i => S.flags[i]).length;
+  const palette = s.qids.map((i, n) => {
+    const a = s.ans[i] || []; let c = 'pc';
+    if (practice && s.checked[i]) c += isRight(BY[i], a) ? ' ok' : ' no'; else if (a.length) c += ' done';
+    if (n === s.idx) c += ' cur'; if (S.flags[i]) c += ' fl';
+    return `<button class="${c}" data-a="goto" data-n="${n}" aria-label="Câu ${n + 1}">${n + 1}</button>`;
+  }).join('');
+  const last = s.idx === s.qids.length - 1;
+  return `<div class="run-top"><div class="in">
+    <div class="ttl">${ic(exam ? 'timer' : 'book')}<span class="lb">${exam ? 'Thi thử' : 'Luyện tập'}</span></div>
+    <div class="prog" role="progressbar" aria-valuenow="${done}" aria-valuemax="${s.qids.length}"><i style="width:${(exam ? done : checkedN) / s.qids.length * 100}%"></i></div>
+    ${exam && !s.limit ? '' : `<div class="timer" id="tm" title="${exam ? 'Thời gian còn lại' : 'Thời gian đã luyện tập'}">${ic('clock', 16)}<span id="tmv">--:--</span></div>`}
+    <button class="btn sm ghost" data-a="exit-run" title="Thoát, tiến độ vẫn được lưu">Thoát</button>
+    <button class="btn pri sm" data-a="finish">${exam ? 'Nộp bài' : 'Kết thúc'}</button></div></div>
+  <div class="page" style="padding-top:22px"><div class="run">
+    <div class="card qcard">${qBody(q, s.opts[id], sel, reveal, s.idx + 1, s.qids.length, id)}
+      <div class="qnav"><button class="btn" data-a="prev" ${s.idx === 0 ? 'disabled' : ''}>${ic('left')} Câu trước</button>
+        ${practice && q.multi && !reveal ? `<button class="btn pri" data-a="check" ${sel.length ? '' : 'disabled'}>${ic('check')} Kiểm tra</button>` : ''}
+        ${last ? `<button class="btn pri" data-a="finish">${exam ? 'Nộp bài' : 'Kết thúc'} ${ic('check')}</button>` : `<button class="btn ${reveal || exam ? 'pri' : ''}" data-a="next">Câu sau ${ic('right')}</button>`}</div></div>
+    <aside class="card pal"><h2>Danh sách câu <span class="muted sm" style="font-weight:500">${exam ? `${done}/${s.qids.length}` : `${checkedN}/${s.qids.length}`}</span></h2><div class="pgrid">${palette}</div>
+      <div class="pleg">${exam ? '<span><i style="background:var(--brand-100);border-color:var(--brand)"></i>Đã trả lời</span>' : '<span><i style="background:var(--ok);border-color:var(--ok)"></i>Đúng</span><span><i style="background:var(--bad);border-color:var(--bad)"></i>Sai</span>'}<span><i></i>Chưa làm</span><span><i style="background:var(--warn);border-color:var(--warn);border-radius:50%"></i>Đánh dấu</span></div>
+      <div class="pstat"><span>${flagged} câu đánh dấu</span><span><span class="kbd">F</span> đánh dấu</span></div></aside>
+  </div></div>`;
+}
+function startTimer(s) {
+  if (s.type === 'practice') {
+    const u = () => { const el = $('#tmv'); if (el) el.textContent = mmss((Date.now() - s.start) / 1000); };
+    u(); tick = setInterval(u, 1000); return;
+  }
+  if (!s.limit) return;
+  const upd = () => {
+    const left = s.limit - (Date.now() - s.start) / 1000, el = $('#tmv');
+    if (left <= 0) { clearInterval(tick); const f = finalize(S.session || s); toast('Hết giờ — bài thi đã được nộp tự động'); go('#/result/' + f.id); return; }
+    if (el) { el.textContent = mmss(left); $('#tm').classList.toggle('low', left < 300); }
+  };
+  upd(); tick = setInterval(upd, 500);
+}
+
+/* ---------- actions ---------- */
+function startSession(sess) { S.session = sess; save(); go('#/run'); }
+const A = {
+  nav: d => go(d.h),
+  course: d => {
+    if (d.c === CRS.id) return;
+    try { localStorage.setItem('onthi.course', d.c); } catch (e) {}
+    location.hash = ''; location.reload();
+  },
+  pf: d => { PF = d.f; render(); },
+  po: d => { PORDER = d.o; render(); },
+  bf: d => { BF = d.f; render(); },
+  rf: d => { RF = d.f; render(); },
+  quick: d => { PF = d.f; startPracticeFrom(d.f); },
+  'rv-start': d => {
+    const ids = RV.filter(q => d.t === 'all' || q.topic === d.t).map(q => q.id); if (!ids.length) return;
+    const go_ = () => startSession(newSession('practice', shuf(ids)));
+    if (S.session) confirmBox({ title: 'Thay thế phiên đang làm?', text: 'Bài làm dở hiện tại sẽ bị xoá.', ok: 'Bắt đầu mới', danger: true }).then(v => v && go_()); else go_();
+  },
+  'start-practice': () => startPracticeFrom(PF),
+  'bank-practice': () => { const ids = bankIds(); if (!ids.length) return toast('Không có câu nào để luyện tập'); startSession(newSession('practice', PORDER === 'seq' ? ids : shuf(ids))); },
+  'start-exam': async () => {
+    const cnt = clamp(parseInt($('#ec').value) || 50, 5, Q.length), min = clamp(parseInt($('#em').value) || 60, 5, 300);
+    S.settings.examCount = cnt; S.settings.examMin = min; save();
+    if (S.session && !(await confirmBox({ title: 'Thay thế phiên đang làm?', text: 'Bài làm dở hiện tại sẽ bị xoá.', ok: 'Bắt đầu mới', danger: true }))) return;
+    startSession(newSession('exam', shuf(Q.map(q => q.id)).slice(0, cnt), min * 60));
+  },
+  'tg-sound': () => { S.settings.sound = !S.settings.sound; save(); render(); sfx('ok'); },
+  'tg-shuffle': () => { S.settings.shuffle = !S.settings.shuffle; save(); render(); },
+  theme: d => { S.settings.theme = d.t; save(); theme(); render(); },
+  pick: d => {
+    const s = S.session, id = s.qids[s.idx], q = BY[id];
+    if (s.type === 'practice' && s.checked[id]) return;
+    let a = s.ans[id] || [];
+    if (q.multi) a = a.includes(d.k) ? a.filter(x => x !== d.k) : [...a, d.k]; else a = [d.k];
+    s.ans[id] = a;
+    if (s.type === 'practice' && !q.multi) { s.checked[id] = 1; record(id, isRight(q, a)); sfx(isRight(q, a) ? 'ok' : 'bad'); }
+    else if (s.type === 'exam') sfx('tick');
+    save(); render();
+  },
+  check: () => { const s = S.session, id = s.qids[s.idx]; if (!(s.ans[id] || []).length) return; s.checked[id] = 1; record(id, isRight(BY[id], s.ans[id])); sfx(isRight(BY[id], s.ans[id]) ? 'ok' : 'bad'); save(); render(); },
+  flag: d => { const id = +d.id; if (S.flags[id]) delete S.flags[id]; else S.flags[id] = true; save(); render(); },
+  'bank-flag': d => { const id = +d.id; if (S.flags[id]) delete S.flags[id]; else S.flags[id] = true; save(); bankList(); },
+  'bank-toggle': (d, e) => { if (e.target.closest('[data-stop]')) return; const id = +d.id; bankOpen.has(id) ? bankOpen.delete(id) : bankOpen.add(id); bankList(); },
+  goto: d => { S.session.idx = +d.n; save(); render(); },
+  next: () => { const s = S.session; s.idx = Math.min(s.qids.length - 1, s.idx + 1); save(); render(); },
+  prev: () => { const s = S.session; s.idx = Math.max(0, s.idx - 1); save(); render(); },
+  zoom: d => { modal(`<img src="${esc(d.src)}" alt="Hình phóng to">`, 'img'); },
+  'exit-run': () => go('#/'),
+  finish: async () => {
+    const s = S.session, un = s.qids.filter(id => !(s.ans[id] || []).length).length;
+    const exam = s.type === 'exam';
+    if (!exam && !Object.keys(s.ans).length) { if (await confirmBox({ title: 'Thoát phiên luyện tập?', text: 'Bạn chưa trả lời câu nào nên phiên này sẽ không được lưu.', ok: 'Thoát' })) { S.session = null; save(); go('#/practice'); } return; }
+    const ok = await confirmBox({ title: exam ? 'Nộp bài thi?' : 'Kết thúc luyện tập?', text: un ? `Bạn còn <b>${un}</b> câu chưa trả lời.` : 'Bạn đã trả lời tất cả các câu hỏi.', ok: exam ? 'Nộp bài' : 'Kết thúc' });
+    if (!ok) return;
+    RF = 'all'; const f = finalize(s); go('#/result/' + f.id);
+  },
+  'retry-wrong': d => {
+    const h = S.history.find(x => x.id === d.id);
+    const ids = h.qids.filter(id => !isRight(BY[id], h.ans[id] || []));
+    if (ids.length) startSession(newSession('practice', shuf(ids)));
+  },
+  'clear-history': async () => { if (await confirmBox({ title: 'Xoá lịch sử?', text: 'Toàn bộ lịch sử làm bài sẽ bị xoá. Tiến độ từng câu vẫn được giữ.', ok: 'Xoá', danger: true })) { S.history = []; save(); render(); } },
+  export: () => {
+    const b = new Blob([JSON.stringify({ app: APP_NAME, v: 1, data: S }, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${CRS.id}exam-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  },
+  import: () => $('#imp').click(),
+  reset: async () => { if (await confirmBox({ title: 'Xoá toàn bộ dữ liệu?', text: 'Tiến độ, lịch sử, đánh dấu và cài đặt sẽ bị xoá vĩnh viễn.', ok: 'Xoá tất cả', danger: true })) { S = DEF(); save(); theme(); toast('Đã xoá dữ liệu'); render(); } }
+};
+function startPracticeFrom(f) {
+  const ids = poolFor(f); if (!ids.length) return toast('Không có câu nào trong nhóm này');
+  const go_ = () => startSession(newSession('practice', PORDER === 'seq' ? ids : shuf(ids)));
+  if (S.session) confirmBox({ title: 'Thay thế phiên đang làm?', text: 'Bài làm dở hiện tại sẽ bị xoá.', ok: 'Bắt đầu mới', danger: true }).then(v => v && go_()); else go_();
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]'); if (!el) return;
+  const f = A[el.dataset.a]; if (f) f(el.dataset, e);
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'bq') { BQ = e.target.value; bankList(); }
+  if (e.target.id === 'sp') { const v = parseFloat(e.target.value); if (v >= 1 && v <= 10) { S.settings.pass = v; save(); } }
+});
+document.addEventListener('change', e => {
+  if (e.target.id !== 'imp' || !e.target.files[0]) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try { const j = JSON.parse(r.result); if (!j.data || !j.data.stats) throw 0; S = { ...DEF(), ...j.data, settings: { ...DEF().settings, ...j.data.settings } }; save(); theme(); toast('Đã nhập tiến độ'); render(); }
+    catch (_) { toast('File không hợp lệ'); }
+  };
+  r.readAsText(e.target.files[0]);
+});
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.ov')) return;
+  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if (route()[0] !== 'run' || !S.session) return;
+  const s = S.session, id = s.qids[s.idx], k = e.key.toLowerCase();
+  if (k === 'arrowright') A.next(); else if (k === 'arrowleft') A.prev();
+  else if (k === 'f') A.flag({ id });
+  else if (k === 'enter') { const q = BY[id]; if (s.type === 'practice' && q.multi && !s.checked[id]) A.check(); else A.next(); }
+  else if (k.length === 1 && LET.toLowerCase().includes(k)) {
+    const key = s.opts[id][LET.toLowerCase().indexOf(k)]; if (key) A.pick({ k: key });
+  }
+});
+
+theme();
+render();
+})();
