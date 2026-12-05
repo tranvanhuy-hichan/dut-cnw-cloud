@@ -316,7 +316,7 @@ function bankList() {
     return `<div class="bq" data-a="bank-toggle" data-id="${id}"><span class="no">#${id}</span><div class="t">
       <div style="font-weight:600;white-space:pre-wrap">${esc(q.q)}</div>
       <div class="row" style="margin-top:8px"><span class="chip ${lab[st][0]}">${lab[st][1]}</span>${q.multi ? '<span class="chip brand">Nhiều đáp án</span>' : ''}${q.img ? '<span class="chip">Có hình</span>' : ''}${S.flags[id] ? '<span class="chip warn">Đã đánh dấu</span>' : ''}</div>
-      ${open ? `<div style="margin-top:14px" data-stop>${q.img ? `<img class="qimg" src="${q.img}" alt="Hình minh hoạ câu ${id}" data-a="zoom" data-src="${q.img}">` : ''}${q.opts.map((o, i) => `<div class="ans lock ${q.ans.includes(o.k) ? 'right' : ''}" style="margin-bottom:8px;padding:10px 14px"><span class="k">${LET[i]}</span><span class="t">${esc(o.t)}</span>${q.ans.includes(o.k) ? `<span class="m">${ic('check')}</span>` : ''}</div>`).join('')}
+      ${open ? `<div style="margin-top:14px" data-stop>${q.img ? `<img class="qimg" src="${q.img}" alt="Hình minh hoạ câu ${id}" data-a="zoom" data-src="${q.img}">` : ''}${q.opts.map((o, i) => `<div class="ans lock ${q.ans.includes(o.k) ? 'right' : ''}" style="margin-bottom:8px;padding:10px 14px"><span class="k">${LET[i]}</span><span class="t${monoOpt(o.t) ? ' mono' : ''}">${esc(o.t)}</span>${q.ans.includes(o.k) ? `<span class="m">${ic('check')}</span>` : ''}</div>`).join('')}
       <div class="expl"><div class="h">Giải thích</div>${esc(q.ex)}</div>
       <div class="row" style="margin-top:12px"><button class="btn sm ${S.flags[id] ? 'flagb on' : ''}" data-a="bank-flag" data-id="${id}">${ic('flag', 15)} ${S.flags[id] ? 'Bỏ đánh dấu' : 'Đánh dấu'}</button></div></div>` : ''}
     </div></div>`;
@@ -372,19 +372,46 @@ function vSettings() {
 }
 
 /* ---------- runner ---------- */
+/* Định dạng code trong đề: dòng giống code -> khối <pre>, thụt lề theo { } */
+const VI = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+const isCodeLine = l => /^\s*(else|do|try|finally)\s*$|[;{}]\s*$|^\s*[{}]|<\?|\?>|\$\w|=>|^\s*<\/?\w|^\s*\w[\w.]*\s*\(.*\)\s*;?$/.test(l) || (!VI.test(l) && /[=<>()]/.test(l) && !/\?$/.test(l));
+function fmtCode(lines) {
+  let d = 0;
+  return lines.map(l => {
+    l = l.trim();
+    const close = /^[}\])]|^<\/|^\?>/.test(l) ? 1 : 0;
+    const open = (l.match(/[{\[(]/g) || []).length - (l.match(/[}\])]/g) || []).length;
+    const ind = Math.max(0, d - close);
+    d = Math.max(0, d + open);
+    return '  '.repeat(ind) + l;
+  }).join('\n');
+}
+function fmtQ(t) {
+  const lines = String(t).split('\n'); if (lines.length < 2) return esc(t);
+  const out = []; let buf = [], dep = 0;
+  const flush = () => { if (buf.length) { out.push(`<pre class="code"><code>${esc(fmtCode(buf))}</code></pre>`); buf = []; } };
+  lines.forEach((l, i) => {
+    if (i > 0 && (isCodeLine(l) || (buf.length && dep > 0))) {
+      buf.push(l); dep += (l.match(/[{\[(]/g) || []).length - (l.match(/[}\])]/g) || []).length;
+    } else { flush(); dep = 0; out.push(`<div>${esc(l)}</div>`); }
+  });
+  flush();
+  return out.join('');
+}
+const monoOpt = t => !VI.test(t) && /[;{}$<>=()\[\]'"]/.test(t) && t.length < 120;
 function qBody(q, order, sel, reveal, no, total, id) {
   const opts = order.map(k => q.opts.find(o => o.k === k));
   const ok = isRight(q, sel);
   return `<div class="qmeta"><span class="no">Câu ${no}/${total}</span><span class="chip">#${q.id}</span>${q.multi ? `<span class="chip brand">Chọn ${q.ans.length} đáp án</span>` : ''}
     ${reveal && sel.length ? `<span class="chip ${ok ? 'ok' : 'bad'}">${ok ? 'Đúng' : 'Sai'}</span>` : reveal ? '<span class="chip warn">Bỏ trống</span>' : ''}
     <button class="btn sm flagb ${S.flags[id] ? 'on' : ''}" data-a="flag" data-id="${id}" title="Phím F">${ic('flag', 15)} Đánh dấu</button></div>
-    <div class="qtext">${esc(q.q)}</div>
+    <div class="qtext">${fmtQ(q.q)}</div>
     ${q.img ? `<img class="qimg" src="${q.img}" alt="Hình minh hoạ câu ${q.id}" data-a="zoom" data-src="${q.img}">` : ''}
     ${!reveal ? `<div class="hint">${q.multi ? `Chọn ${q.ans.length} đáp án đúng` : 'Chọn 1 đáp án đúng'}</div>` : '<div style="height:12px"></div>'}
     ${opts.map((o, i) => {
       const picked = sel.includes(o.k), right = q.ans.includes(o.k);
       const cls = reveal ? (right ? 'right' : picked ? 'wrong' : '') + ' lock' : picked ? 'picked' : '';
-      return `<button class="ans ${cls}" ${reveal ? 'tabindex="-1"' : `data-a="pick" data-k="${o.k}" aria-pressed="${picked}"`}><span class="k">${LET[i]}</span><span class="t">${esc(o.t)}</span>${reveal && (right || picked) ? `<span class="m">${ic(right ? 'check' : 'x')}</span>` : ''}</button>`;
+      return `<button class="ans ${cls}" ${reveal ? 'tabindex="-1"' : `data-a="pick" data-k="${o.k}" aria-pressed="${picked}"`}><span class="k">${LET[i]}</span><span class="t${monoOpt(o.t) ? ' mono' : ''}">${esc(o.t)}</span>${reveal && (right || picked) ? `<span class="m">${ic(right ? 'check' : 'x')}</span>` : ''}</button>`;
     }).join('')}
     ${reveal ? `<div class="expl ${sel.length ? (ok ? 'ok' : 'bad') : ''}"><div class="h">${ic(ok ? 'check' : 'target')} Đáp án đúng: ${q.opts.filter(o => q.ans.includes(o.k)).map(o => LET[order.indexOf(o.k)]).sort().join(', ')}</div>${esc(q.ex)}</div>` : ''}`;
 }
