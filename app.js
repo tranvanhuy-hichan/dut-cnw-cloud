@@ -297,7 +297,7 @@ function topicPicker(note) {
     <button class="chip tp ${all ? 'brand' : ''}" data-a="tp" data-k="all">Tất cả <b>${Q.length}</b></button>
     ${TOP.map(t => `<button class="chip tp ${TSEL.has(t.k) ? 'brand' : ''}" data-a="tp" data-k="${t.k}">${esc(t.t)} <b>${tCount(t.k)}</b></button>`).join('')}</div></div>`;
 }
-let PF = 'all', PORDER = 'random', PM = 'steps', BF = 'all', BQ = '';
+let PF = 'all', PORDER = 'random', PM = 'free', BF = 'all', BQ = '';
 const FILT = [['all', 'layers', 'Tất cả câu hỏi', 'a'], ['new', 'inbox', 'Chưa làm', 'a'], ['bad', 'alert', 'Làm sai gần nhất', 'd'], ['ok', 'check', 'Đã nắm vững', 'b'], ['flag', 'bookmark', 'Đã đánh dấu', 'c']];
 function vPractice() {
   const c = counts();
@@ -305,11 +305,11 @@ function vPractice() {
   const s = S.session;
   return page('Luyện tập', 'Xem đáp án và lời giải ngay sau mỗi câu trả lời.', `
     ${s ? `<div class="card" style="margin-bottom:18px;border-color:var(--warn-line);background:var(--warn-bg)"><div class="row" style="justify-content:space-between"><span><b>Bạn có một ${s.type === 'exam' ? 'bài thi' : 'phiên luyện tập'} chưa hoàn thành.</b> <span class="muted">Bắt đầu phiên mới sẽ thay thế nó.</span></span><button class="btn sm" data-a="nav" data-h="#/run">Tiếp tục</button></div></div>` : ''}
-    <div class="grid g-main"><div class="card"><h2>Chọn nội dung luyện tập</h2>
+    <div class="grid g-main"><div class="card"><h2>Luyện tập ngẫu nhiên</h2>
       ${topicPicker('<span class="muted sm" style="font-weight:400">(chọn một hoặc nhiều)</span>')}
       <span class="lbl">Tình trạng câu hỏi</span>
       <div class="opts-grid">${FILT.map(([k, i, l, cl]) => `<button class="sel ${PF === k ? 'on' : ''} ${c[k] ? '' : 'dis'}" data-a="pf" data-f="${k}"><div class="ic ${cl}" style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center">${ic(i)}</div><span>${l}</span><span class="n">${c[k]}</span></button>`).join('')}</div>
-      <div class="field" style="margin:22px 0 0"><span class="lbl">Cách luyện</span><div class="tabs" style="align-self:flex-start"><button class="tab ${PM === 'steps' ? 'on' : ''}" data-a="pm" data-m="steps">Theo chặng (dễ → khó)</button><button class="tab ${PM === 'free' ? 'on' : ''}" data-a="pm" data-m="free">Tự do</button></div></div>
+      <div class="field" style="margin:22px 0 0"><span class="lbl">Cách luyện</span><div class="tabs" style="align-self:flex-start"><button class="tab ${PM === 'free' ? 'on' : ''}" data-a="pm" data-m="free">Ngẫu nhiên</button><button class="tab ${PM === 'steps' ? 'on' : ''}" data-a="pm" data-m="steps">Theo chặng (dễ → khó)</button></div></div>
       ${PM === 'free' ? `<div class="field" style="margin:18px 0 0"><span class="lbl">Thứ tự</span><div class="tabs" style="align-self:flex-start"><button class="tab ${PORDER === 'random' ? 'on' : ''}" data-a="po" data-o="random">Ngẫu nhiên</button><button class="tab ${PORDER === 'seq' ? 'on' : ''}" data-a="po" data-o="seq">Theo thứ tự</button></div></div>` : `<div class="field" style="margin:18px 0 0"><label for="stp">Số câu mỗi chặng</label><div class="num"><input id="stp" type="number" min="5" max="50" value="${S.settings.step}"><span class="muted sm">câu</span></div></div>`}</div>
       <div class="card"><h2>${ic('target')} ${PM === 'steps' ? 'Các chặng luyện tập' : 'Phiên luyện tập'}</h2>${PM === 'steps' ? stepsList() : `<div class="kpi"><div class="v">${c[PF]} câu</div><div class="l">${FILT.find(f => f[0] === PF)[2]}</div></div>
         <ul class="rules" style="margin:16px 0 22px"><li>Câu 1 đáp án: chọn là chấm điểm ngay.</li><li>Câu nhiều đáp án: bấm “Kiểm tra”.</li><li>Phím tắt: <span class="kbd">A</span>–<span class="kbd">F</span> chọn, <span class="kbd">←</span> <span class="kbd">→</span> chuyển câu.</li></ul>
@@ -440,7 +440,7 @@ function vResult(h) {
 /* ---------- views: settings ---------- */
 function vSettings() {
   const st = S.settings;
-  const th = [['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']];
+  const th = [['auto', 'Tự động'], ['light', 'Sáng'], ['paper', 'Sáng ấm'], ['dark', 'Tối']];
   return page('Cài đặt', 'Tuỳ chỉnh giao diện và quản lý dữ liệu học tập.', `
     <div class="grid g2" style="align-items:start"><div class="card"><h2>Giao diện & làm bài</h2>
       <div class="field"><span class="lbl">Chủ đề</span><div class="tabs" style="align-self:flex-start">${th.map(([k, l]) => `<button class="tab ${st.theme === k ? 'on' : ''}" data-a="theme" data-t="${k}">${l}</button>`).join('')}</div></div>
@@ -496,7 +496,7 @@ function fmtQ(t) {
   const out = []; let buf = [], dep = 0;
   const flush = () => { if (buf.length) { out.push(codeBlock(fmtCode(buf))); buf = []; } };
   lines.forEach((l, i) => {
-    if (i > 0 && (isCodeLine(l) || (buf.length && dep > 0))) {
+    if ((i > 0 || (isCodeLine(l) && isCodeLine(lines[1] || ''))) && (isCodeLine(l) || (buf.length && dep > 0))) {
       buf.push(l); dep += (l.match(/[{\[(]/g) || []).length - (l.match(/[}\])]/g) || []).length;
     } else { flush(); dep = 0; out.push(`<div>${esc(l)}</div>`); }
   });
@@ -568,7 +568,7 @@ function startTimer(s) {
 /* ---------- actions ---------- */
 function startSession(sess) { S.session = sess; save(); go('#/run'); }
 const A = {
-  nav: d => go(d.h),
+  nav: d => { if (d.h === '#/practice') { TSEL.clear(); PF = 'all'; PM = 'free'; PORDER = 'random'; } go(d.h); },
   course: d => {
     if (d.c === CRS.id) return;
     try { localStorage.setItem('onthi.course', d.c); } catch (e) {}
@@ -584,7 +584,7 @@ const A = {
   rf: d => { RF = d.f; render(); },
   quick: d => { PF = d.f; if (d.all) TSEL.clear(); startPracticeFrom(d.f); },
   tp: d => { if (d.k === 'all') TSEL.clear(); else if (TSEL.has(d.k)) TSEL.delete(d.k); else TSEL.add(d.k); render(); },
-  'topic-practice': d => { TSEL = new Set([d.t]); PF = 'all'; go('#/practice'); },
+  'topic-practice': d => { const ids = byDiff(inTopic(d.t).map(q => q.id)); if (!ids.length) return; replaceThen(() => { const x = newSession('practice', ids); x.title = topicOf(d.t).t; startSession(x); }); },
   'topic-bad': d => { const ids = inTopic(d.t).filter(q => status(q.id) === 'bad').map(q => q.id); replaceThen(() => startSession(newSession('practice', shuf(ids)))); },
   'topic-exam': d => { TSEL = new Set([d.t]); const n = tCount(d.t), st = S.settings, cnt = Math.min(n, 20); st.examCount = cnt; st.examMin = Math.max(5, Math.round(cnt * 1.2)); save(); go('#/exam'); },
   'start-practice': () => startPracticeFrom(PF),
