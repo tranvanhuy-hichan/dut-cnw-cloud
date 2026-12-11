@@ -4,7 +4,8 @@
 const TOP = window.TOPICS || [];
 const Q = (() => {
   const norm = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), seen = new Set();
-  return window.QUESTIONS.concat(window.REVIEW_Q || []).filter(q => { const k = norm(q.q) + '|' + q.opts.map(o => norm(o.t)).sort().join('|'); if (seen.has(k)) return false; seen.add(k); return true; });
+  const dup = new Set(window.DUP_IDS || []);
+  return window.QUESTIONS.concat(window.REVIEW_Q || []).filter(q => { if (dup.has(q.id)) return false; const k = norm(q.q) + '|' + q.opts.map(o => norm(o.t)).sort().join('|'); if (seen.has(k)) return false; seen.add(k); return true; });
 })();
 const BY = Object.fromEntries(Q.map(q => [q.id, q]));
 /* Độ khó ước lượng (không có sẵn trong dữ liệu): nhiều đáp án, có code, đề/đáp án dài, câu phủ định → khó hơn. */

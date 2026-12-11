@@ -4,7 +4,7 @@
 
 ## Tính năng
 
-- **Một ngân hàng câu hỏi cho mỗi môn**, chia theo chủ đề (Đám mây: 5 chủ đề, 200 câu; Công nghệ web: 8 chủ đề, 349 câu).
+- **Một ngân hàng câu hỏi cho mỗi môn**, chia theo chủ đề (Đám mây: 5 chủ đề, 199 câu; Công nghệ web: 8 chủ đề, 318 câu).
 - **Chủ đề**: tóm tắt kiến thức, tiến độ từng chủ đề. Bấm *Luyện tập* là vào làm luôn chủ đề đó (câu xếp từ dễ đến khó); có thêm *Thi thử chủ đề* và *Câu sai*.
 - **Luyện tập**: mặc định ngẫu nhiên toàn bộ câu hỏi, hiện đáp án và giải thích ngay sau mỗi câu. Có thể lọc theo chủ đề, theo tình trạng (chưa làm, sai, đã nắm, đã đánh dấu) hoặc chuyển sang chế độ *Theo chặng* (mỗi chặng khoảng 15 câu, dễ → khó).
 - **Thi thử**: chọn toàn môn hoặc vài chủ đề, đặt số câu và thời gian, đếm ngược, chỉ xem đáp án sau khi nộp. Tuỳ chọn phân bổ đều theo chủ đề và sắp câu từ dễ đến khó. Kết quả có thống kê theo chủ đề.
@@ -40,10 +40,11 @@ courses/<môn>/
   data.js         chủ đề (TOPICS + tóm tắt) và đề gốc (QUESTIONS)
   review.js       câu hỏi bổ sung (REVIEW_Q)
   review2.js      câu hỏi bổ sung (REVIEW_Q)
+  dups.js         id các câu trùng nội dung, bị loại khỏi ngân hàng (DUP_IDS)
   tips.js         mẹo thi theo chủ đề (TIPS)
 ```
 
-`QUESTIONS` và `REVIEW_Q` được gộp thành một ngân hàng khi chạy; câu trùng nội dung tự bị bỏ.
+`QUESTIONS` và `REVIEW_Q` được gộp thành một ngân hàng khi chạy; câu trùng nội dung tự bị bỏ (cả theo `DUP_IDS`).
 
 ## Thêm câu hỏi, chủ đề hoặc môn
 
