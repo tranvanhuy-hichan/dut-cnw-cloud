@@ -551,7 +551,7 @@ function runView(s) {
     <div class="ttl">${ic(exam ? 'timer' : 'book')}<span class="lb">${exam ? 'Thi thử' : esc(s.title || 'Luyện tập')}</span></div>
     <div class="prog" role="progressbar" aria-valuenow="${done}" aria-valuemax="${s.qids.length}"><i style="width:${(exam ? done : checkedN) / s.qids.length * 100}%"></i></div>
     ${exam && !s.limit ? '' : `<div class="timer" id="tm" title="${exam ? 'Thời gian còn lại' : 'Thời gian đã luyện tập'}">${ic('clock', 16)}<span id="tmv">--:--</span></div>`}
-    ${S.settings.strict ? `<span class="viol" id="viol" title="Số lần vi phạm (rời chuột / rời tab / thoát toàn màn hình)">${ic('alert', 14)}<b id="violn">${s.viol || 0}</b></span>` : ''}
+    ${S.settings.strict ? `<span class="viol" id="viol" title="Số lần vi phạm (rời chuột / rời tab / thoát toàn màn hình)">${ic('alert', 14)}<b id="violn">${s.viol || 0}</b>/${MAX_VIOL}</span>` : ''}
     <button class="btn sm ghost" data-a="exit-run" title="Thoát, tiến độ vẫn được lưu">Thoát</button>
     <button class="btn pri sm" data-a="finish">${exam ? 'Nộp bài' : 'Kết thúc'}</button></div></div>
   <div class="page" style="padding-top:22px"><div class="run">
@@ -579,6 +579,7 @@ function startTimer(s) {
 }
 
 /* ---------- chế độ nghiêm túc ---------- */
+const MAX_VIOL = 4; /* vi phạm quá số lần này thì bị đuổi khỏi bài */
 let strictOn = false, wasFs = false, lastViol = 0;
 const inFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
 function enterFs() {
@@ -609,10 +610,16 @@ function violate(why) {
   if (!strictOn || !s || document.querySelector('.ov')) return;
   const now = Date.now(); if (now - lastViol < 2500) return; lastViol = now;
   s.viol = (s.viol || 0) + 1; save();
-  const n = $('#violn'); if (n) n.textContent = s.viol;
+  const n = $('#violn'); if (n) n.textContent = Math.min(s.viol, MAX_VIOL);
   const v = $('#viol'); if (v) { v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); }
   document.body.classList.remove('alarm'); void document.body.offsetWidth; document.body.classList.add('alarm');
-  toast('Vi phạm #' + s.viol + ': ' + why);
+  if (s.viol > MAX_VIOL) {
+    const exam = s.type === 'exam';
+    toast(`Vi phạm quá ${MAX_VIOL} lần — bạn bị đuổi khỏi bài làm`);
+    if (!exam && !Object.keys(s.ans).length) { S.session = null; save(); go('#/practice'); return; }
+    RF = 'all'; const f = finalize(s); go('#/result/' + f.id); return;
+  }
+  toast(`Vi phạm ${s.viol}/${MAX_VIOL}: ${why}` + (s.viol === MAX_VIOL ? ' — lần nữa là bị đuổi!' : ''));
 }
 document.addEventListener('mouseleave', () => violate('chuột rời khỏi màn hình'));
 document.documentElement.addEventListener('mouseleave', () => violate('chuột rời khỏi màn hình'));
