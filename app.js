@@ -91,7 +91,7 @@ const shuf = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j
 const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const mmss = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s % 60).padStart(2, '0'); };
-const fdate = t => new Date(t).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const fdate = t => { const d = new Date(t), p = n => String(n).padStart(2, '0'); return `${p(d.getHours())}:${p(d.getMinutes())}, ${p(d.getDate())}/${p(d.getMonth() + 1)}`; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const plural = (n, w) => `${n} ${w}`;
 
