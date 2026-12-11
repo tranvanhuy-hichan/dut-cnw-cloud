@@ -7,6 +7,25 @@ const Q = (() => {
   return window.QUESTIONS.concat(window.REVIEW_Q || []).filter(q => { const k = norm(q.q) + '|' + q.opts.map(o => norm(o.t)).sort().join('|'); if (seen.has(k)) return false; seen.add(k); return true; });
 })();
 const BY = Object.fromEntries(Q.map(q => [q.id, q]));
+/* Độ khó ước lượng (không có sẵn trong dữ liệu): nhiều đáp án, có code, đề/đáp án dài, câu phủ định → khó hơn. */
+const DIFF = (() => {
+  const raw = q => {
+    let d = 0;
+    if (q.multi) d += 2 + q.ans.length * 0.3;
+    if (/\n/.test(q.q) && /[;{}<>$=]/.test(q.q)) d += 2;
+    d += Math.min(2, q.q.length / 150);
+    d += Math.min(1.5, Math.max(...q.opts.map(o => o.t.length)) / 80);
+    if (/\b(KHÔNG|SAI|NGOẠI TRỪ|không đúng)\b/i.test(q.q)) d += 1;
+    if (q.img) d += 0.5;
+    return d;
+  };
+  const sc = Q.map(q => [q.id, raw(q)]), v = sc.map(x => x[1]).sort((a, b) => a - b);
+  const t1 = v[Math.floor(v.length / 3)], t2 = v[Math.floor(v.length * 2 / 3)], m = {};
+  sc.forEach(([id, x]) => { m[id] = { s: x, l: x <= t1 ? 1 : x <= t2 ? 2 : 3 }; });
+  return m;
+})();
+const LV = { 1: ['Dễ', 'ok'], 2: ['Trung bình', 'warn'], 3: ['Khó', 'bad'] };
+const byDiff = ids => ids.map((id, i) => [id, i]).sort((a, b) => DIFF[a[0]].s - DIFF[b[0]].s || a[1] - b[1]).map(x => x[0]);
 const topicOf = k => TOP.find(t => t.k === k);
 const inTopic = k => Q.filter(q => q.topic === k);
 const CRS = window.COURSE, KEY = CRS.key;
@@ -41,13 +60,15 @@ const P = {
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   inbox: '<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/>',
   refresh: '<path d="M20 11a8 8 0 10-2.3 6M20 4v7h-7"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/>',
+  bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
   graduate: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5M22 9v6"/>'
 };
 const ic = (n, s) => `<svg viewBox="0 0 24 24"${s ? ` style="width:${s}px;height:${s}px"` : ''}>${P[n]}</svg>`;
 
 /* ---------- state ---------- */
 const DEF = () => ({ stats: {}, flags: {}, history: [], session: null,
-  settings: { theme: 'auto', shuffle: true, examCount: 50, examMin: 60, pass: 5, sound: true } });
+  settings: { theme: 'auto', shuffle: true, examCount: 50, examMin: 60, pass: 5, sound: true, step: 15, examSort: true, examBal: true } });
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
@@ -164,7 +185,7 @@ function go(h) { if (location.hash === h) render(); else location.hash = h; }
 window.addEventListener('hashchange', render);
 
 const NAV = [
-  ['', 'home', 'Tổng quan'], ['practice', 'book', 'Luyện tập'], ['topics', 'graduate', 'Chủ đề'], ['exam', 'timer', 'Thi thử'],
+  ['', 'home', 'Tổng quan'], ['practice', 'book', 'Luyện tập'], ['topics', 'graduate', 'Chủ đề'], ['exam', 'timer', 'Thi thử'], ['tips', 'bolt', 'Mẹo thi'],
   ['bank', 'list', 'Câu hỏi'], ['history', 'clock', 'Lịch sử'], ['settings', 'cog', 'Cài đặt']
 ];
 function courseSwitch(cls = '') {
@@ -198,6 +219,7 @@ function render() {
   else if (r === 'practice') html = shell('practice', vPractice());
   else if (r === 'topics') html = shell('topics', vTopics());
   else if (r === 'exam') html = shell('exam', vExam());
+  else if (r === 'tips') html = shell('tips', vTips());
   else if (r === 'bank') html = shell('bank', vBank());
   else if (r === 'history') html = shell('history', vHistory());
   else if (r === 'settings') html = shell('settings', vSettings());
@@ -252,6 +274,22 @@ function vHome() {
 }
 
 /* ---------- views: practice ---------- */
+/* Chia các câu trong phạm vi đã chọn thành các chặng nhỏ, sắp từ dễ đến khó. */
+function stepsOf() {
+  const ids = byDiff(poolFor(PF)), n = clamp(S.settings.step, 5, 50), k = Math.max(1, Math.round(ids.length / n)), out = [];
+  for (let i = 0; i < k; i++) out.push(ids.slice(Math.round(i * ids.length / k), Math.round((i + 1) * ids.length / k)));
+  return out.filter(x => x.length);
+}
+function stepsList() {
+  const st = stepsOf(); if (!st.length) return `<div class="empty">${ic('inbox')}<p>Không có câu nào trong phạm vi này.</p></div>`;
+  return `<div class="list">${st.map((ids, i) => {
+    const done = ids.filter(id => stat(id).n).length, ok = ids.filter(id => status(id) === 'ok').length;
+    const lv = Math.round(ids.reduce((a, id) => a + DIFF[id].l, 0) / ids.length), tc = new Set(ids.map(id => BY[id].topic)).size;
+    return `<div class="li"><div class="stepno">${i + 1}</div><div class="grow"><b>Chặng ${i + 1}</b> <span class="chip ${LV[lv][1]}">${LV[lv][0]}</span>
+      <div class="muted sm">${ids.length} câu · ${tc} chủ đề · đã làm ${done} · nắm ${ok}</div><div class="prog" style="margin-top:6px"><i style="width:${ok / ids.length * 100}%"></i></div></div>
+      <button class="btn sm ${ok === ids.length ? '' : 'pri'}" data-a="step-start" data-i="${i}">${ic(ok === ids.length ? 'refresh' : 'play', 15)} ${done ? 'Làm lại' : 'Bắt đầu'}</button></div>`;
+  }).join('')}</div>`;
+}
 const tCount = k => inTopic(k).length;
 function topicPicker(note) {
   const all = !TSEL.size;
@@ -259,7 +297,7 @@ function topicPicker(note) {
     <button class="chip tp ${all ? 'brand' : ''}" data-a="tp" data-k="all">Tất cả <b>${Q.length}</b></button>
     ${TOP.map(t => `<button class="chip tp ${TSEL.has(t.k) ? 'brand' : ''}" data-a="tp" data-k="${t.k}">${esc(t.t)} <b>${tCount(t.k)}</b></button>`).join('')}</div></div>`;
 }
-let PF = 'all', PORDER = 'random', BF = 'all', BQ = '';
+let PF = 'all', PORDER = 'random', PM = 'steps', BF = 'all', BQ = '';
 const FILT = [['all', 'layers', 'Tất cả câu hỏi', 'a'], ['new', 'inbox', 'Chưa làm', 'a'], ['bad', 'alert', 'Làm sai gần nhất', 'd'], ['ok', 'check', 'Đã nắm vững', 'b'], ['flag', 'bookmark', 'Đã đánh dấu', 'c']];
 function vPractice() {
   const c = counts();
@@ -271,10 +309,11 @@ function vPractice() {
       ${topicPicker('<span class="muted sm" style="font-weight:400">(chọn một hoặc nhiều)</span>')}
       <span class="lbl">Tình trạng câu hỏi</span>
       <div class="opts-grid">${FILT.map(([k, i, l, cl]) => `<button class="sel ${PF === k ? 'on' : ''} ${c[k] ? '' : 'dis'}" data-a="pf" data-f="${k}"><div class="ic ${cl}" style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center">${ic(i)}</div><span>${l}</span><span class="n">${c[k]}</span></button>`).join('')}</div>
-      <div class="field" style="margin:22px 0 0"><span class="lbl">Thứ tự</span><div class="tabs" style="align-self:flex-start"><button class="tab ${PORDER === 'random' ? 'on' : ''}" data-a="po" data-o="random">Ngẫu nhiên</button><button class="tab ${PORDER === 'seq' ? 'on' : ''}" data-a="po" data-o="seq">Theo thứ tự</button></div></div></div>
-      <div class="card"><h2>${ic('target')} Phiên luyện tập</h2><div class="kpi"><div class="v">${c[PF]} câu</div><div class="l">${FILT.find(f => f[0] === PF)[2]}</div></div>
+      <div class="field" style="margin:22px 0 0"><span class="lbl">Cách luyện</span><div class="tabs" style="align-self:flex-start"><button class="tab ${PM === 'steps' ? 'on' : ''}" data-a="pm" data-m="steps">Theo chặng (dễ → khó)</button><button class="tab ${PM === 'free' ? 'on' : ''}" data-a="pm" data-m="free">Tự do</button></div></div>
+      ${PM === 'free' ? `<div class="field" style="margin:18px 0 0"><span class="lbl">Thứ tự</span><div class="tabs" style="align-self:flex-start"><button class="tab ${PORDER === 'random' ? 'on' : ''}" data-a="po" data-o="random">Ngẫu nhiên</button><button class="tab ${PORDER === 'seq' ? 'on' : ''}" data-a="po" data-o="seq">Theo thứ tự</button></div></div>` : `<div class="field" style="margin:18px 0 0"><label for="stp">Số câu mỗi chặng</label><div class="num"><input id="stp" type="number" min="5" max="50" value="${S.settings.step}"><span class="muted sm">câu</span></div></div>`}</div>
+      <div class="card"><h2>${ic('target')} ${PM === 'steps' ? 'Các chặng luyện tập' : 'Phiên luyện tập'}</h2>${PM === 'steps' ? stepsList() : `<div class="kpi"><div class="v">${c[PF]} câu</div><div class="l">${FILT.find(f => f[0] === PF)[2]}</div></div>
         <ul class="rules" style="margin:16px 0 22px"><li>Câu 1 đáp án: chọn là chấm điểm ngay.</li><li>Câu nhiều đáp án: bấm “Kiểm tra”.</li><li>Phím tắt: <span class="kbd">A</span>–<span class="kbd">F</span> chọn, <span class="kbd">←</span> <span class="kbd">→</span> chuyển câu.</li></ul>
-        <button class="btn pri lg" style="width:100%" data-a="start-practice" ${c[PF] ? '' : 'disabled'}>${ic('play')} Bắt đầu luyện tập</button></div></div>`);
+        <button class="btn pri lg" style="width:100%" data-a="start-practice" ${c[PF] ? '' : 'disabled'}>${ic('play')} Bắt đầu luyện tập</button>`}</div></div>`);
 }
 
 /* ---------- views: topics (ôn tập theo chủ đề) ---------- */
@@ -292,6 +331,22 @@ function vTopics() {
     <div class="grid g2" style="align-items:start">${TOP.map(card).join('')}</div>`);
 }
 
+/* ---------- views: tips (mẹo thi) ---------- */
+let TIPQ = '';
+function vTips() {
+  const T = window.TIPS || [], gen = T.find(x => x.k === '*');
+  const sec = x => {
+    const t = topicOf(x.k); if (!t) return '';
+    return `<div class="card"><h2>${esc(t.t)}</h2><div class="tips">${x.items.map(i => `<div class="tip"><b>${esc(i.t)}</b><p>${esc(i.d)}</p>${i.trap ? `<p class="trap">${ic('alert', 15)}<span><b>Bẫy:</b> ${esc(i.trap)}</span></p>` : ''}</div>`).join('')}</div>
+      <div class="row" style="margin-top:14px"><button class="btn sm pri" data-a="topic-practice" data-t="${x.k}">${ic('play', 15)} Luyện chủ đề này</button></div></div>`;
+  };
+  const bad = Q.filter(q => status(q.id) === 'bad').length;
+  return page('Mẹo thi', 'Tổng hợp mẹo nhớ nhanh và các bẫy hay gặp theo từng chủ đề. Đọc lướt trước giờ thi.', `
+    ${gen ? `<div class="card" style="margin-bottom:18px;background:var(--brand-50);border-color:var(--brand-100)"><h2>${ic('bolt')} Chiến thuật làm bài trắc nghiệm</h2><div class="tips">${gen.items.map(i => `<div class="tip"><b>${esc(i.t)}</b><p>${esc(i.d)}</p></div>`).join('')}</div></div>` : ''}
+    <div class="grid g2" style="align-items:start">${T.map(sec).join('')}</div>
+    ${bad ? `<div class="card" style="margin-top:18px"><div class="row" style="justify-content:space-between"><span><b>Ôn nhanh các câu bạn làm sai</b><div class="muted sm">${bad} câu đang ở trạng thái "làm sai"</div></span><button class="btn pri" data-a="quick" data-f="bad" data-all="1">${ic('refresh', 16)} Ôn câu sai</button></div></div>` : ''}`);
+}
+
 /* ---------- views: exam ---------- */
 function vExam() {
   const st = S.settings, max = scoped().length, s = S.session;
@@ -302,8 +357,10 @@ function vExam() {
       ${topicPicker('<span class="muted sm" style="font-weight:400">(thi toàn môn hoặc chỉ các chủ đề đã chọn)</span>')}
       <div class="grid g2"><div class="field"><label for="ec">Số câu hỏi (tối đa ${max})</label><div class="num"><input id="ec" type="number" min="1" max="${max}" value="${cnt}"><span class="muted sm">câu</span></div></div>
       <div class="field"><label for="em">Thời gian làm bài</label><div class="num"><input id="em" type="number" min="5" max="300" value="${st.examMin}"><span class="muted sm">phút</span></div></div></div>
+      <div class="switch"><div><b>Phân bổ đều theo chủ đề</b><div class="muted sm">Mỗi chủ đề có số câu gần bằng nhau trong đề (tắt = ngẫu nhiên hoàn toàn)</div></div><button class="tg ${st.examBal ? 'on' : ''}" data-a="tg" data-k="examBal" role="switch" aria-checked="${st.examBal}" aria-label="Phân bổ đều"></button></div>
+      <div class="switch"><div><b>Sắp câu từ dễ đến khó</b><div class="muted sm">Làm câu dễ trước để lấy điểm chắc, câu khó để sau</div></div><button class="tg ${st.examSort ? 'on' : ''}" data-a="tg" data-k="examSort" role="switch" aria-checked="${st.examSort}" aria-label="Sắp dễ đến khó"></button></div>
       <div class="switch"><div><b>Xáo trộn đáp án</b><div class="muted sm">Thứ tự A–D thay đổi ở mỗi lần làm</div></div><button class="tg ${st.shuffle ? 'on' : ''}" data-a="tg-shuffle" role="switch" aria-checked="${st.shuffle}" aria-label="Xáo trộn đáp án"></button></div></div>
-      <div class="card"><h2>${ic('alert')} Quy chế</h2><ul class="rules"><li>Đề gồm câu hỏi chọn ngẫu nhiên từ ${TSEL.size ? TSEL.size + ' chủ đề đã chọn' : 'toàn bộ ngân hàng'} (${max} câu).</li><li>Đề được phân bổ đều theo chủ đề; kết quả có thống kê từng chủ đề.</li><li>Có thể đánh dấu câu và quay lại chỉnh sửa tới khi nộp.</li><li>Hết giờ bài thi sẽ tự động nộp.</li><li>Điểm đạt: từ ${st.pass}/10.</li><li>Tiến độ được lưu — tải lại trang không mất bài.</li></ul>
+      <div class="card"><h2>${ic('alert')} Quy chế</h2><ul class="rules"><li>Đề gồm câu hỏi chọn ngẫu nhiên từ ${TSEL.size ? TSEL.size + ' chủ đề đã chọn' : 'toàn bộ ngân hàng'} (${max} câu).</li><li>Kết quả có thống kê từng chủ đề để biết phần nào cần ôn.</li><li>Có thể đánh dấu câu và quay lại chỉnh sửa tới khi nộp.</li><li>Hết giờ bài thi sẽ tự động nộp.</li><li>Điểm đạt: từ ${st.pass}/10.</li><li>Tiến độ được lưu — tải lại trang không mất bài.</li></ul>
         <button class="btn pri lg" style="width:100%;margin-top:18px" data-a="start-exam">${ic('play')} Bắt đầu làm bài</button></div></div>`);
 }
 
@@ -333,7 +390,7 @@ function bankList() {
     return `<div class="bq" data-a="bank-toggle" data-id="${id}"><span class="no">#${id}</span><div class="t">
       <div style="font-weight:600;white-space:pre-wrap">${esc(q.q)}</div>
       <div class="row" style="margin-top:8px"><span class="chip ${lab[st][0]}">${lab[st][1]}</span>${q.multi ? '<span class="chip brand">Nhiều đáp án</span>' : ''}${q.img ? '<span class="chip">Có hình</span>' : ''}${S.flags[id] ? '<span class="chip warn">Đã đánh dấu</span>' : ''}</div>
-      ${open ? `<div style="margin-top:14px" data-stop>${q.img ? `<img class="qimg" src="${q.img}" alt="Hình minh hoạ câu ${id}" data-a="zoom" data-src="${q.img}">` : ''}${q.opts.map((o, i) => `<div class="ans lock ${q.ans.includes(o.k) ? 'right' : ''}" style="margin-bottom:8px;padding:10px 14px"><span class="k">${LET[i]}</span><span class="t${monoOpt(o.t) ? ' mono' : ''}">${esc(o.t)}</span>${q.ans.includes(o.k) ? `<span class="m">${ic('check')}</span>` : ''}</div>`).join('')}
+      ${open ? `<div style="margin-top:14px" data-stop>${q.img ? `<img class="qimg" src="${q.img}" alt="Hình minh hoạ câu ${id}" data-a="zoom" data-src="${q.img}">` : ''}${q.opts.map((o, i) => `<div class="ans lock ${q.ans.includes(o.k) ? 'right' : ''}" style="margin-bottom:8px;padding:10px 14px"><span class="k">${LET[i]}</span><span class="t${monoOpt(o.t) ? ' mono' : ''}">${monoOpt(o.t) ? hl(o.t) : esc(o.t)}</span>${q.ans.includes(o.k) ? `<span class="m">${ic('check')}</span>` : ''}</div>`).join('')}
       <div class="expl"><div class="h">Giải thích</div>${esc(q.ex)}</div>
       <div class="row" style="margin-top:12px"><button class="btn sm ${S.flags[id] ? 'flagb on' : ''}" data-a="bank-flag" data-id="${id}">${ic('flag', 15)} ${S.flags[id] ? 'Bỏ đánh dấu' : 'Đánh dấu'}</button></div></div>` : ''}
     </div></div>`;
@@ -410,10 +467,34 @@ function fmtCode(lines) {
     return '  '.repeat(ind) + l;
   }).join('\n');
 }
+const KW = new Set(('if else elseif endif for foreach endforeach while endwhile do switch case default break continue return function class new extends implements interface public private protected static final void int long double float char boolean string var let const try catch finally throw throws import package echo print require require_once include include_once isset empty unset array null true false NULL TRUE FALSE this self as in of typeof instanceof select from where insert into values update set delete join inner left right on group by order having limit and or not like create table drop alter primary key').split(' '));
+const HL = /(\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|(?<!:)\/\/[^\n]*|(?:^|(?<=\s))#(?=\s|$)[^\n]*|--\s[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`[^`]*`)|(<\?php|<\?=|\?>|<%[=!@-]?|%>)|(<\/?[A-Za-z][\w:-]*|\/?>)|(\$\w+)|(\b\d+(?:\.\d+)?\b)|(\b[A-Za-z_]\w*\b)(?=(\())?/g;
+function hl(src) {
+  let out = '', last = 0, m; HL.lastIndex = 0;
+  const w = (c, t) => `<span class="tk-${c}">${esc(t)}</span>`;
+  while ((m = HL.exec(src))) {
+    out += esc(src.slice(last, m.index)); last = HL.lastIndex;
+    const t = m[0];
+    out += m[1] ? w('c', t) : m[2] ? w('s', t) : m[3] ? w('p', t) : m[4] ? w('t', t) : m[5] ? w('v', t) : m[6] ? w('n', t)
+      : m[7] ? (KW.has(t) ? w('k', t) : m[8] ? w('f', t) : esc(t)) : esc(t);
+    if (!t) HL.lastIndex++;
+  }
+  return out + esc(src.slice(last));
+}
+function langOf(c) {
+  if (/<\?php|<\?=|\$\w+\s*=|echo\s|\$_(GET|POST|SESSION)/.test(c)) return 'PHP';
+  if (/<%|System\.out|import\s+java|Class\.forName|\bString\s+\w+\s*=|jsp:/.test(c)) return 'JSP / Java';
+  if (/\b(SELECT|INSERT INTO|UPDATE|DELETE FROM)\b/i.test(c)) return 'SQL';
+  if (/<\/?(html|form|table|div|input|body|head|p|a|ul|style|script)\b/i.test(c)) return /function|document\./.test(c) ? 'HTML + JS' : 'HTML';
+  if (/\b(function|let|const|var|document|alert|console)\b/.test(c)) return 'JavaScript';
+  if (/[.#]?[\w-]+\s*\{[^}]*:[^}]*\}/.test(c)) return 'CSS';
+  return 'Code';
+}
+const codeBlock = c => `<div class="cb"><div class="cb-h"><span class="cb-l">${langOf(c)}</span><button class="cb-c" data-a="copy" data-code="${encodeURIComponent(c)}" title="Sao chép code">${ic('copy', 14)}<span>Sao chép</span></button></div><pre class="code"><code>${hl(c)}</code></pre></div>`;
 function fmtQ(t) {
   const lines = String(t).split('\n'); if (lines.length < 2) return esc(t);
   const out = []; let buf = [], dep = 0;
-  const flush = () => { if (buf.length) { out.push(`<pre class="code"><code>${esc(fmtCode(buf))}</code></pre>`); buf = []; } };
+  const flush = () => { if (buf.length) { out.push(codeBlock(fmtCode(buf))); buf = []; } };
   lines.forEach((l, i) => {
     if (i > 0 && (isCodeLine(l) || (buf.length && dep > 0))) {
       buf.push(l); dep += (l.match(/[{\[(]/g) || []).length - (l.match(/[}\])]/g) || []).length;
@@ -435,7 +516,7 @@ function qBody(q, order, sel, reveal, no, total, id) {
     ${opts.map((o, i) => {
       const picked = sel.includes(o.k), right = q.ans.includes(o.k);
       const cls = reveal ? (right ? 'right' : picked ? 'wrong' : '') + ' lock' : picked ? 'picked' : '';
-      return `<button class="ans ${cls}" ${reveal ? 'tabindex="-1"' : `data-a="pick" data-k="${o.k}" aria-pressed="${picked}"`}><span class="k">${LET[i]}</span><span class="t${monoOpt(o.t) ? ' mono' : ''}">${esc(o.t)}</span>${reveal && (right || picked) ? `<span class="m">${ic(right ? 'check' : 'x')}</span>` : ''}</button>`;
+      return `<button class="ans ${cls}" ${reveal ? 'tabindex="-1"' : `data-a="pick" data-k="${o.k}" aria-pressed="${picked}"`}><span class="k">${LET[i]}</span><span class="t${monoOpt(o.t) ? ' mono' : ''}">${monoOpt(o.t) ? hl(o.t) : esc(o.t)}</span>${reveal && (right || picked) ? `<span class="m">${ic(right ? 'check' : 'x')}</span>` : ''}</button>`;
     }).join('')}
     ${reveal ? `<div class="expl ${sel.length ? (ok ? 'ok' : 'bad') : ''}"><div class="h">${ic(ok ? 'check' : 'target')} Đáp án đúng: ${q.opts.filter(o => q.ans.includes(o.k)).map(o => LET[order.indexOf(o.k)]).sort().join(', ')}</div>${esc(q.ex)}</div>` : ''}`;
 }
@@ -455,7 +536,7 @@ function runView(s) {
   }).join('');
   const last = s.idx === s.qids.length - 1;
   return `<div class="run-top"><div class="in">
-    <div class="ttl">${ic(exam ? 'timer' : 'book')}<span class="lb">${exam ? 'Thi thử' : 'Luyện tập'}</span></div>
+    <div class="ttl">${ic(exam ? 'timer' : 'book')}<span class="lb">${exam ? 'Thi thử' : esc(s.title || 'Luyện tập')}</span></div>
     <div class="prog" role="progressbar" aria-valuenow="${done}" aria-valuemax="${s.qids.length}"><i style="width:${(exam ? done : checkedN) / s.qids.length * 100}%"></i></div>
     ${exam && !s.limit ? '' : `<div class="timer" id="tm" title="${exam ? 'Thời gian còn lại' : 'Thời gian đã luyện tập'}">${ic('clock', 16)}<span id="tmv">--:--</span></div>`}
     <button class="btn sm ghost" data-a="exit-run" title="Thoát, tiến độ vẫn được lưu">Thoát</button>
@@ -494,10 +575,14 @@ const A = {
     location.hash = ''; location.reload();
   },
   pf: d => { PF = d.f; render(); },
+  pm: d => { PM = d.m; render(); },
+  'step-start': d => { const ids = stepsOf()[+d.i]; if (!ids) return; replaceThen(() => { const x = newSession('practice', ids); x.title = 'Chặng ' + (+d.i + 1); startSession(x); }); },
+  copy: d => { const t = decodeURIComponent(d.code); const ok = () => toast('Đã sao chép code'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(ok, () => { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); ok(); } catch (e) {} a.remove(); }); },
+  tg: d => { S.settings[d.k] = !S.settings[d.k]; save(); render(); },
   po: d => { PORDER = d.o; render(); },
   bf: d => { BF = d.f; render(); },
   rf: d => { RF = d.f; render(); },
-  quick: d => { PF = d.f; startPracticeFrom(d.f); },
+  quick: d => { PF = d.f; if (d.all) TSEL.clear(); startPracticeFrom(d.f); },
   tp: d => { if (d.k === 'all') TSEL.clear(); else if (TSEL.has(d.k)) TSEL.delete(d.k); else TSEL.add(d.k); render(); },
   'topic-practice': d => { TSEL = new Set([d.t]); PF = 'all'; go('#/practice'); },
   'topic-bad': d => { const ids = inTopic(d.t).filter(q => status(q.id) === 'bad').map(q => q.id); replaceThen(() => startSession(newSession('practice', shuf(ids)))); },
@@ -509,7 +594,9 @@ const A = {
     const cnt = clamp(parseInt($('#ec').value) || 50, 1, pool.length), min = clamp(parseInt($('#em').value) || 60, 5, 300);
     S.settings.examCount = cnt; S.settings.examMin = min; save();
     if (S.session && !(await confirmBox({ title: 'Thay thế phiên đang làm?', text: 'Bài làm dở hiện tại sẽ bị xoá.', ok: 'Bắt đầu mới', danger: true }))) return;
-    startSession(newSession('exam', pickBalanced(pool, cnt), min * 60));
+    let ids = S.settings.examBal ? pickBalanced(pool, cnt) : shuf(pool.map(q => q.id)).slice(0, cnt);
+    if (S.settings.examSort) ids = byDiff(ids);
+    startSession(newSession('exam', ids, min * 60));
   },
   'tg-sound': () => { S.settings.sound = !S.settings.sound; save(); render(); sfx('ok'); },
   'tg-shuffle': () => { S.settings.shuffle = !S.settings.shuffle; save(); render(); },
@@ -576,6 +663,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'bq') { BQ = e.target.value; bankList(); }
+  if (e.target.id === 'stp') { const v = parseInt(e.target.value); if (v >= 5 && v <= 50) { S.settings.step = v; save(); const el = $('#stp').closest('.grid').children[1]; if (el) el.querySelector('.list,.empty').outerHTML = stepsList(); } }
   if (e.target.id === 'sp') { const v = parseFloat(e.target.value); if (v >= 1 && v <= 10) { S.settings.pass = v; save(); } }
 });
 document.addEventListener('change', e => {

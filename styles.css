@@ -261,3 +261,29 @@ input[type=search]{width:100%}
 button.chip.tp{cursor:pointer;font-family:inherit}
 button.chip.tp:hover{border-color:var(--brand)}
 details>summary{list-style-position:inside}
+
+/* khối code có highlight + nút sao chép */
+.cb{--cb-bg:#f6f8fc;--cb-h:#eaeff8;--cb-fg:#1e293b;--cb-line:#d6deec;
+  --k:#8250df;--s:#0a7a3d;--c:#6b7a90;--n:#b45309;--v:#0b6bcb;--t:#c2255c;--f:#a1239a;--p:#d9480f;
+  margin:10px 0;border:1px solid var(--cb-line);border-radius:12px;overflow:hidden;background:var(--cb-bg)}
+:root[data-theme=dark] .cb{--cb-bg:#0d1117;--cb-h:#161b22;--cb-fg:#e6edf3;--cb-line:#30363d;
+  --k:#ff7b72;--s:#a5d6ff;--c:#8b949e;--n:#79c0ff;--v:#ffa657;--t:#7ee787;--f:#d2a8ff;--p:#ff7b72}
+.cb-h{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 6px 14px;background:var(--cb-h);border-bottom:1px solid var(--cb-line)}
+.cb-l{font:700 11px/1 Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.cb-c{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--cb-line);background:var(--surface);color:var(--muted);border-radius:8px;padding:4px 9px;font-size:12px;font-weight:600}
+.cb-c:hover{color:var(--brand);border-color:var(--brand)}
+.qtext .cb .code{margin:0;border:0;border-radius:0;background:transparent;color:var(--cb-fg);padding:14px 16px;font:500 13.5px/1.65 ui-monospace,SFMono-Regular,"JetBrains Mono",Menlo,Consolas,monospace;tab-size:2}
+.tk-k{color:var(--k);font-weight:700}.tk-s{color:var(--s)}.tk-c{color:var(--c);font-style:italic}.tk-n{color:var(--n)}
+.tk-v{color:var(--v)}.tk-t{color:var(--t)}.tk-f{color:var(--f)}.tk-p{color:var(--p);font-weight:700}
+.ans .t.mono{--k:#8250df;--s:#0a7a3d;--c:#6b7a90;--n:#b45309;--v:#0b6bcb;--t:#c2255c;--f:#a1239a;--p:#d9480f}
+:root[data-theme=dark] .ans .t.mono{--k:#ff7b72;--s:#a5d6ff;--c:#8b949e;--n:#79c0ff;--v:#ffa657;--t:#7ee787;--f:#d2a8ff;--p:#ff7b72}
+
+/* chặng luyện tập */
+.stepno{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--brand-50);color:var(--brand);font-weight:800;flex:none}
+
+/* mẹo thi */
+.tips{display:grid;gap:12px}
+.tip{padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2)}
+.tip b{font-size:14.5px}.tip p{margin:4px 0 0;font-size:14px;color:var(--text)}
+.tip .trap{display:flex;gap:8px;align-items:flex-start;margin-top:8px;padding:8px 10px;border-radius:9px;background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);font-size:13.5px}
+.tip .trap svg{margin-top:2px}.tip .trap span{color:var(--text)}
