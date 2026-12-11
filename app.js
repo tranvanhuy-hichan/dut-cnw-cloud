@@ -457,7 +457,7 @@ function vSettings() {
       <div class="field"><span class="lbl">Chủ đề</span><div class="tabs" style="align-self:flex-start">${th.map(([k, l]) => `<button class="tab ${st.theme === k ? 'on' : ''}" data-a="theme" data-t="${k}">${l}</button>`).join('')}</div></div>
       <div class="switch"><div><b>Xáo trộn đáp án</b><div class="muted sm">Áp dụng cho phiên mới</div></div><button class="tg ${st.shuffle ? 'on' : ''}" data-a="tg-shuffle" role="switch" aria-checked="${st.shuffle}" aria-label="Xáo trộn đáp án"></button></div>
       <div class="switch"><div><b>Âm thanh</b><div class="muted sm">Tiếng đúng / sai khi chọn đáp án</div></div><button class="tg ${st.sound ? 'on' : ''}" data-a="tg-sound" role="switch" aria-checked="${st.sound}" aria-label="Âm thanh"></button></div>
-      <div class="switch"><div><b>Chế độ nghiêm túc</b><div class="muted sm">Khi bắt đầu làm bài: toàn màn hình, viền đỏ; rời chuột khỏi màn hình hoặc chuyển tab sẽ bị tính vi phạm và có tiếng nhắc</div></div><button class="tg ${st.strict ? 'on' : ''}" data-a="tg" data-k="strict" role="switch" aria-checked="${st.strict}" aria-label="Chế độ nghiêm túc"></button></div>
+      <div class="switch"><div><b>Chế độ nghiêm túc</b><div class="muted sm">Khi bắt đầu làm bài: toàn màn hình, viền đỏ; rời chuột khỏi màn hình hoặc chuyển tab sẽ bị tính vi phạm</div></div><button class="tg ${st.strict ? 'on' : ''}" data-a="tg" data-k="strict" role="switch" aria-checked="${st.strict}" aria-label="Chế độ nghiêm túc"></button></div>
       <div class="switch"><div><b>Điểm đạt</b><div class="muted sm">Thang điểm 10</div></div><input id="sp" type="number" min="1" max="10" step="0.5" value="${st.pass}" style="width:80px"></div></div>
       <div class="card"><h2>Dữ liệu</h2><p class="muted sm" style="margin-bottom:16px">Tiến độ được lưu trong trình duyệt của bạn. Hãy xuất file để sao lưu hoặc chuyển sang thiết bị khác.</p>
       <div class="row"><button class="btn" data-a="export">${ic('dl', 16)} Xuất tiến độ</button><button class="btn" data-a="import">${ic('ul', 16)} Nhập tiến độ</button><button class="btn dng" data-a="reset">${ic('trash', 16)} Xoá toàn bộ</button></div>
@@ -592,7 +592,7 @@ function strictSync(on) {
   if (on === strictOn) { if (on) strictGate(); return; }
   strictOn = on;
   if (on) { enterFs().then(strictGate); strictGate(); }
-  else { old?.remove(); wasFs = false; if (inFs()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document); window.speechSynthesis?.cancel(); }
+  else { old?.remove(); wasFs = false; if (inFs()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document); }
 }
 /* Chưa toàn màn hình (vd. tải lại trang): chặn bằng lớp phủ, bấm để vào lại */
 function strictGate() {
@@ -604,16 +604,6 @@ function strictGate() {
   o.innerHTML = `<div><h2>Chế độ nghiêm túc</h2><p>Bài làm cần chạy toàn màn hình. Giữ chuột trong màn hình, không chuyển tab.</p><button class="btn pri lg" data-a="strict-go">${ic('play')} Vào chế độ nghiêm túc</button></div>`;
   document.body.appendChild(o);
 }
-function siren() { /* tiếng "boing" vui tai thay cho còi chói */
-  try {
-    _ac = _ac || new (window.AudioContext || window.webkitAudioContext)();
-    if (_ac.state === 'suspended') _ac.resume();
-    const t0 = _ac.currentTime, o = _ac.createOscillator(), g = _ac.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(300, t0); o.frequency.exponentialRampToValueAtTime(900, t0 + .12); o.frequency.exponentialRampToValueAtTime(380, t0 + .32);
-    g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(.16, t0 + .02); g.gain.exponentialRampToValueAtTime(.0001, t0 + .34);
-    o.connect(g); g.connect(_ac.destination); o.start(t0); o.stop(t0 + .36);
-  } catch (e) {}
-}
 function violate(why) {
   const s = S.session;
   if (!strictOn || !s || document.querySelector('.ov')) return;
@@ -623,16 +613,6 @@ function violate(why) {
   const v = $('#viol'); if (v) { v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); }
   document.body.classList.remove('alarm'); void document.body.offsetWidth; document.body.classList.add('alarm');
   toast('Vi phạm #' + s.viol + ': ' + why);
-  siren();
-  try {
-    const ss = window.speechSynthesis; if (!ss) return;
-    ss.cancel();
-    const vs = ss.getVoices().filter(x => /^vi/i.test(x.lang));
-    if (!vs.length) return; /* không có giọng tiếng Việt thì chỉ phát tiếng boing, không đọc bằng giọng ngoại */
-    const u = new SpeechSynthesisUtterance('Ê ê ê! Làm nghiêm túc đi ông bạn ê!'); u.lang = 'vi-VN'; u.rate = 1.05; u.pitch = 1.5; u.volume = 1;
-    u.voice = vs.find(x => /online|natural|google/i.test(x.name)) || vs[0];
-    setTimeout(() => ss.speak(u), 350);
-  } catch (e) {}
 }
 document.addEventListener('mouseleave', () => violate('chuột rời khỏi màn hình'));
 document.documentElement.addEventListener('mouseleave', () => violate('chuột rời khỏi màn hình'));
