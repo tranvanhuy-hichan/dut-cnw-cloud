@@ -646,17 +646,31 @@ const onFs = () => { const f = inFs(); if (wasFs && !f) violate('thoát toàn m�
 document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs);
 
 /* Khoá thao tác sau khi bị đuổi: lưu thời điểm mở khoá nên tải lại trang cũng không né được */
-let lockTimer = null;
+let lockTimer = null, lockLast = 0;
+function beep(f, len, vol) {
+  try {
+    _ac = _ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (_ac.state === 'suspended') _ac.resume();
+    const t0 = _ac.currentTime, o = _ac.createOscillator(), g = _ac.createGain();
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .01); g.gain.exponentialRampToValueAtTime(.0001, t0 + len);
+    o.connect(g); g.connect(_ac.destination); o.start(t0); o.stop(t0 + len + .02);
+  } catch (e) {}
+}
 function lockCheck() {
   const left = Math.ceil(((S.lockUntil || 0) - Date.now()) / 1000);
   let o = $('#lock-ov');
-  if (left <= 0) { clearInterval(lockTimer); lockTimer = null; o?.remove(); if (S.lockUntil) { S.lockUntil = 0; save(); } return; }
+  if (left <= 0) { if (lockLast > 0) { beep(660, .15, .25); setTimeout(() => beep(880, .35, .25), 160); } lockLast = 0; clearInterval(lockTimer); lockTimer = null; o?.remove(); if (S.lockUntil) { S.lockUntil = 0; save(); } return; }
   if (!o) {
     o = document.createElement('div'); o.id = 'lock-ov';
     o.innerHTML = `<div><h2>Bạn đã bị đuổi khỏi bài làm</h2><p>Vi phạm quá ${MAX_VIOL} lần. Mọi thao tác bị khoá, hãy ngồi yên và nghĩ lại nhé.</p><div class="cd" id="lock-cd"></div></div>`;
     document.body.appendChild(o); document.activeElement?.blur?.();
   }
   $('#lock-cd').textContent = mmss(left);
+  if (left !== lockLast) { /* tích tắc mỗi giây; 10 giây cuối cao và to hơn */
+    if (lockLast > 0) beep(left <= 10 ? 1000 : 520, left <= 10 ? .12 : .05, left <= 10 ? .3 : .12);
+    lockLast = left;
+  }
   if (!lockTimer) lockTimer = setInterval(lockCheck, 500);
 }
 ['keydown', 'keyup', 'keypress', 'contextmenu'].forEach(t => document.addEventListener(t, e => { if ((S.lockUntil || 0) > Date.now()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true));
