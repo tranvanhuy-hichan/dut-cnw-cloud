@@ -1,8 +1,14 @@
 (() => {
 'use strict';
-const Q = window.QUESTIONS;
-const RV = Q.concat(window.REVIEW_Q || []);
-const BY = Object.fromEntries(RV.map(q => [q.id, q]));
+/* Gộp đề gốc + bộ ôn tập thành MỘT ngân hàng câu hỏi (bỏ câu trùng nội dung), mỗi câu thuộc một chủ đề. */
+const TOP = window.TOPICS || [];
+const Q = (() => {
+  const norm = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), seen = new Set();
+  return window.QUESTIONS.concat(window.REVIEW_Q || []).filter(q => { const k = norm(q.q) + '|' + q.opts.map(o => norm(o.t)).sort().join('|'); if (seen.has(k)) return false; seen.add(k); return true; });
+})();
+const BY = Object.fromEntries(Q.map(q => [q.id, q]));
+const topicOf = k => TOP.find(t => t.k === k);
+const inTopic = k => Q.filter(q => q.topic === k);
 const CRS = window.COURSE, KEY = CRS.key;
 const LET = 'ABCDEFGH';
 const APP_NAME = CRS.app;
@@ -121,14 +127,17 @@ function newSession(type, qids, limitSec = 0) {
   qids.forEach(id => { const ks = BY[id].opts.map(o => o.k); opts[id] = S.settings.shuffle ? shuf(ks) : ks; });
   return { id: uid(), type, qids, opts, ans: {}, checked: {}, idx: 0, start: Date.now(), limit: limitSec, finished: false, end: 0 };
 }
-function poolFor(f) {
-  const ids = Q.map(q => q.id);
+let TSEL = new Set(); // chủ đề đang chọn (rỗng = tất cả)
+const scoped = () => Q.filter(q => !TSEL.size || TSEL.has(q.topic));
+function poolFor(f, scope = true) {
+  const ids = (scope ? scoped() : Q).map(q => q.id);
   return ids.filter(id => f === 'all' || (f === 'new' && status(id) === 'new') || (f === 'bad' && status(id) === 'bad') ||
     (f === 'ok' && status(id) === 'ok') || (f === 'flag' && S.flags[id]));
 }
-function counts() {
-  const c = { all: Q.length, new: 0, bad: 0, ok: 0, flag: 0 };
-  Q.forEach(q => { c[status(q.id)]++; if (S.flags[q.id]) c.flag++; });
+function counts(scope = true) {
+  const L = scope ? scoped() : Q;
+  const c = { all: L.length, new: 0, bad: 0, ok: 0, flag: 0 };
+  L.forEach(q => { c[status(q.id)]++; if (S.flags[q.id]) c.flag++; });
   return c;
 }
 function finalize(s) {
@@ -155,7 +164,7 @@ function go(h) { if (location.hash === h) render(); else location.hash = h; }
 window.addEventListener('hashchange', render);
 
 const NAV = [
-  ['', 'home', 'Tổng quan'], ['practice', 'book', 'Luyện tập'], ['review', 'graduate', 'Ôn tập'], ['exam', 'timer', 'Thi thử'],
+  ['', 'home', 'Tổng quan'], ['practice', 'book', 'Luyện tập'], ['topics', 'graduate', 'Chủ đề'], ['exam', 'timer', 'Thi thử'],
   ['bank', 'list', 'Câu hỏi'], ['history', 'clock', 'Lịch sử'], ['settings', 'cog', 'Cài đặt']
 ];
 function courseSwitch(cls = '') {
@@ -163,7 +172,7 @@ function courseSwitch(cls = '') {
     `<button class="${c.id === CRS.id ? 'on' : ''}" data-a="course" data-c="${c.id}" ${c.id === CRS.id ? 'aria-current="true"' : ''}>${ic(c.icon, 15)}<span>${c.short}</span></button>`).join('')}</div>`;
 }
 function shell(active, body) {
-  const bad = counts().bad;
+  const bad = counts(false).bad;
   return `<div class="shell"><nav class="side" aria-label="Điều hướng">
     <div class="brand"><div class="logo">${ic(CRS.icon)}</div><div><b>${APP_NAME}</b><span>${COURSE}</span></div></div>
     ${courseSwitch()}
@@ -187,7 +196,7 @@ function render() {
   }
   if (r === '') html = shell('', vHome());
   else if (r === 'practice') html = shell('practice', vPractice());
-  else if (r === 'review') html = shell('review', vReview());
+  else if (r === 'topics') html = shell('topics', vTopics());
   else if (r === 'exam') html = shell('exam', vExam());
   else if (r === 'bank') html = shell('bank', vBank());
   else if (r === 'history') html = shell('history', vHistory());
@@ -200,7 +209,7 @@ function render() {
 
 /* ---------- views: home ---------- */
 function vHome() {
-  const c = counts(), n = Q.length, s = S.session;
+  const c = counts(false), n = Q.length, s = S.session;
   const tot = Object.values(S.stats).reduce((x, y) => ({ n: x.n + y.n, c: x.c + y.c }), { n: 0, c: 0 });
   const acc = tot.n ? Math.round(tot.c / tot.n * 100) : 0;
   const exams = S.history.filter(h => h.type === 'exam');
@@ -243,6 +252,13 @@ function vHome() {
 }
 
 /* ---------- views: practice ---------- */
+const tCount = k => inTopic(k).length;
+function topicPicker(note) {
+  const all = !TSEL.size;
+  return `<div class="field" style="margin:0 0 22px"><span class="lbl">Chủ đề ${note || ''}</span><div class="row" style="flex-wrap:wrap;gap:8px">
+    <button class="chip tp ${all ? 'brand' : ''}" data-a="tp" data-k="all">Tất cả <b>${Q.length}</b></button>
+    ${TOP.map(t => `<button class="chip tp ${TSEL.has(t.k) ? 'brand' : ''}" data-a="tp" data-k="${t.k}">${esc(t.t)} <b>${tCount(t.k)}</b></button>`).join('')}</div></div>`;
+}
 let PF = 'all', PORDER = 'random', BF = 'all', BQ = '';
 const FILT = [['all', 'layers', 'Tất cả câu hỏi', 'a'], ['new', 'inbox', 'Chưa làm', 'a'], ['bad', 'alert', 'Làm sai gần nhất', 'd'], ['ok', 'check', 'Đã nắm vững', 'b'], ['flag', 'bookmark', 'Đã đánh dấu', 'c']];
 function vPractice() {
@@ -251,7 +267,9 @@ function vPractice() {
   const s = S.session;
   return page('Luyện tập', 'Xem đáp án và lời giải ngay sau mỗi câu trả lời.', `
     ${s ? `<div class="card" style="margin-bottom:18px;border-color:var(--warn-line);background:var(--warn-bg)"><div class="row" style="justify-content:space-between"><span><b>Bạn có một ${s.type === 'exam' ? 'bài thi' : 'phiên luyện tập'} chưa hoàn thành.</b> <span class="muted">Bắt đầu phiên mới sẽ thay thế nó.</span></span><button class="btn sm" data-a="nav" data-h="#/run">Tiếp tục</button></div></div>` : ''}
-    <div class="grid g-main"><div class="card"><h2>Chọn nhóm câu hỏi</h2>
+    <div class="grid g-main"><div class="card"><h2>Chọn nội dung luyện tập</h2>
+      ${topicPicker('<span class="muted sm" style="font-weight:400">(chọn một hoặc nhiều)</span>')}
+      <span class="lbl">Tình trạng câu hỏi</span>
       <div class="opts-grid">${FILT.map(([k, i, l, cl]) => `<button class="sel ${PF === k ? 'on' : ''} ${c[k] ? '' : 'dis'}" data-a="pf" data-f="${k}"><div class="ic ${cl}" style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center">${ic(i)}</div><span>${l}</span><span class="n">${c[k]}</span></button>`).join('')}</div>
       <div class="field" style="margin:22px 0 0"><span class="lbl">Thứ tự</span><div class="tabs" style="align-self:flex-start"><button class="tab ${PORDER === 'random' ? 'on' : ''}" data-a="po" data-o="random">Ngẫu nhiên</button><button class="tab ${PORDER === 'seq' ? 'on' : ''}" data-a="po" data-o="seq">Theo thứ tự</button></div></div></div>
       <div class="card"><h2>${ic('target')} Phiên luyện tập</h2><div class="kpi"><div class="v">${c[PF]} câu</div><div class="l">${FILT.find(f => f[0] === PF)[2]}</div></div>
@@ -259,40 +277,39 @@ function vPractice() {
         <button class="btn pri lg" style="width:100%" data-a="start-practice" ${c[PF] ? '' : 'disabled'}>${ic('play')} Bắt đầu luyện tập</button></div></div>`);
 }
 
-/* ---------- views: review (ôn tập theo chủ đề) ---------- */
-function vReview() {
-  const T = window.TOPICS || [], s = S.session;
-  const of = k => RV.filter(q => q.topic === k);
+/* ---------- views: topics (ôn tập theo chủ đề) ---------- */
+function vTopics() {
+  const s = S.session;
   const card = t => {
-    const qs = of(t.k), done = qs.filter(q => stat(q.id).n).length, ok = qs.filter(q => status(q.id) === 'ok').length;
-    return `<div class="card"><h2>${esc(t.t)}</h2><div class="muted sm" style="margin-bottom:10px">${qs.length} câu · đã làm ${done} · đang đúng ${ok}</div>
+    const qs = inTopic(t.k), done = qs.filter(q => stat(q.id).n).length, ok = qs.filter(q => status(q.id) === 'ok').length, bad = qs.filter(q => status(q.id) === 'bad').length;
+    return `<div class="card"><h2>${esc(t.t)}</h2><div class="muted sm" style="margin-bottom:10px">${qs.length} câu · đã làm ${done} · đã nắm ${ok}${bad ? ` · <span style="color:var(--bad)">sai ${bad}</span>` : ''}</div>
       <div class="prog" style="margin-bottom:12px"><i style="width:${qs.length ? ok / qs.length * 100 : 0}%"></i></div>
-      <ul class="rules" style="margin:0 0 16px">${t.note.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
-      <div class="row"><button class="btn pri" data-a="rv-start" data-t="${t.k}">${ic('play', 16)} Ôn chủ đề (${qs.length} câu)</button></div></div>`;
+      <details style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:600">Tóm tắt kiến thức cần nhớ</summary><ul class="rules" style="margin:10px 0 0">${t.note.map(n => `<li>${esc(n)}</li>`).join('')}</ul></details>
+      <div class="row"><button class="btn pri" data-a="topic-practice" data-t="${t.k}">${ic('play', 16)} Luyện tập</button><button class="btn" data-a="topic-exam" data-t="${t.k}">${ic('timer', 16)} Thi thử chủ đề</button>${bad ? `<button class="btn" data-a="topic-bad" data-t="${t.k}">${ic('refresh', 16)} Câu sai (${bad})</button>` : ''}</div></div>`;
   };
-  return page('Ôn tập', 'Bộ ôn tập ' + RV.length + ' câu chia theo chủ đề, kèm tóm tắt kiến thức cần nhớ. Xem đáp án và lời giải ngay sau mỗi câu.', `
+  return page('Chủ đề', `${Q.length} câu hỏi chia thành ${TOP.length} chủ đề. Đọc tóm tắt, luyện tập từng chủ đề, rồi thi thử để kiểm tra.`, `
     ${s ? `<div class="card" style="margin-bottom:18px;border-color:var(--warn-line);background:var(--warn-bg)"><div class="row" style="justify-content:space-between"><span><b>Bạn có một phiên chưa hoàn thành.</b> <span class="muted">Bắt đầu phiên mới sẽ thay thế nó.</span></span><button class="btn sm" data-a="nav" data-h="#/run">Tiếp tục</button></div></div>` : ''}
-    <div class="card" style="margin-bottom:18px"><div class="row" style="justify-content:space-between"><span><b>Ôn toàn bộ ${RV.length} câu</b><div class="muted sm">Tách riêng với bộ đề gốc dùng cho Luyện tập / Thi thử</div></span><button class="btn pri lg" data-a="rv-start" data-t="all">${ic('play')} Ôn cả bộ</button></div></div>
-    <div class="grid g2" style="align-items:start">${T.map(card).join('')}</div>`);
+    <div class="grid g2" style="align-items:start">${TOP.map(card).join('')}</div>`);
 }
 
 /* ---------- views: exam ---------- */
 function vExam() {
-  const st = S.settings, max = Q.length, s = S.session;
-  const cnt = clamp(st.examCount, 5, max);
+  const st = S.settings, max = scoped().length, s = S.session;
+  const cnt = clamp(st.examCount, Math.min(5, max), max);
   return page('Thi thử', 'Mô phỏng bài thi thật: đề ngẫu nhiên, đếm ngược thời gian, chỉ có đáp án sau khi nộp bài.', `
     ${s ? `<div class="card" style="margin-bottom:18px;border-color:var(--warn-line);background:var(--warn-bg)"><div class="row" style="justify-content:space-between"><span><b>Bạn có một ${s.type === 'exam' ? 'bài thi' : 'phiên luyện tập'} chưa hoàn thành.</b> <span class="muted">Bắt đầu bài mới sẽ thay thế nó.</span></span><button class="btn sm" data-a="nav" data-h="#/run">Tiếp tục</button></div></div>` : ''}
     <div class="grid g-main"><div class="card"><h2>Cấu hình đề thi</h2>
-      <div class="grid g2"><div class="field"><label for="ec">Số câu hỏi (5–${max})</label><div class="num"><input id="ec" type="number" min="5" max="${max}" value="${cnt}"><span class="muted sm">câu</span></div></div>
+      ${topicPicker('<span class="muted sm" style="font-weight:400">(thi toàn môn hoặc chỉ các chủ đề đã chọn)</span>')}
+      <div class="grid g2"><div class="field"><label for="ec">Số câu hỏi (tối đa ${max})</label><div class="num"><input id="ec" type="number" min="1" max="${max}" value="${cnt}"><span class="muted sm">câu</span></div></div>
       <div class="field"><label for="em">Thời gian làm bài</label><div class="num"><input id="em" type="number" min="5" max="300" value="${st.examMin}"><span class="muted sm">phút</span></div></div></div>
       <div class="switch"><div><b>Xáo trộn đáp án</b><div class="muted sm">Thứ tự A–D thay đổi ở mỗi lần làm</div></div><button class="tg ${st.shuffle ? 'on' : ''}" data-a="tg-shuffle" role="switch" aria-checked="${st.shuffle}" aria-label="Xáo trộn đáp án"></button></div></div>
-      <div class="card"><h2>${ic('alert')} Quy chế</h2><ul class="rules"><li>Đề gồm câu hỏi chọn ngẫu nhiên từ ngân hàng ${max} câu.</li><li>Có thể đánh dấu câu và quay lại chỉnh sửa tới khi nộp.</li><li>Hết giờ bài thi sẽ tự động nộp.</li><li>Điểm đạt: từ ${st.pass}/10.</li><li>Tiến độ được lưu — tải lại trang không mất bài.</li></ul>
+      <div class="card"><h2>${ic('alert')} Quy chế</h2><ul class="rules"><li>Đề gồm câu hỏi chọn ngẫu nhiên từ ${TSEL.size ? TSEL.size + ' chủ đề đã chọn' : 'toàn bộ ngân hàng'} (${max} câu).</li><li>Đề được phân bổ đều theo chủ đề; kết quả có thống kê từng chủ đề.</li><li>Có thể đánh dấu câu và quay lại chỉnh sửa tới khi nộp.</li><li>Hết giờ bài thi sẽ tự động nộp.</li><li>Điểm đạt: từ ${st.pass}/10.</li><li>Tiến độ được lưu — tải lại trang không mất bài.</li></ul>
         <button class="btn pri lg" style="width:100%;margin-top:18px" data-a="start-exam">${ic('play')} Bắt đầu làm bài</button></div></div>`);
 }
 
 /* ---------- views: bank ---------- */
 function vBank() {
-  const c = counts();
+  const c = counts(false);
   const chips = [['all', 'Tất cả'], ['new', 'Chưa làm'], ['bad', 'Làm sai'], ['ok', 'Đã nắm'], ['flag', 'Đã đánh dấu']];
   return page('Ngân hàng câu hỏi', 'Tra cứu toàn bộ câu hỏi kèm đáp án và giải thích.', `
     <div class="card"><div class="row" style="margin-bottom:14px;justify-content:space-between">
@@ -304,7 +321,7 @@ function vBank() {
 const bankOpen = new Set();
 function bankIds() {
   const q = BQ.trim().toLowerCase();
-  return poolFor(BF).filter(id => { if (!q) return true; const x = BY[id]; return (x.q + ' ' + x.opts.map(o => o.t).join(' ')).toLowerCase().includes(q); });
+  return poolFor(BF, false).filter(id => { if (!q) return true; const x = BY[id]; return (x.q + ' ' + x.opts.map(o => o.t).join(' ')).toLowerCase().includes(q); });
 }
 function bankList() {
   const el = $('#bank-list'); if (!el) return;
@@ -335,6 +352,12 @@ function vHistory() {
     h.length ? `<button class="btn sm dng" data-a="clear-history">${ic('trash', 15)} Xoá lịch sử</button>` : '');
 }
 
+function topicBreakdown(h) {
+  const g = {};
+  h.qids.forEach(id => { const k = BY[id].topic, x = g[k] = g[k] || { n: 0, c: 0 }; x.n++; if (isRight(BY[id], h.ans[id] || [])) x.c++; });
+  const rows = Object.entries(g); if (rows.length < 2) return '';
+  return `<div class="card" style="margin-bottom:20px"><h2>${ic('layers')} Kết quả theo chủ đề</h2><div class="list">${rows.map(([k, x]) => { const p = Math.round(x.c / x.n * 100), t = topicOf(k); return `<div class="li"><div class="grow"><b>${esc(t ? t.t : k)}</b><div class="prog" style="margin-top:6px"><i style="width:${p}%;${p < 50 ? 'background:var(--bad)' : ''}"></i></div></div><div style="min-width:86px;text-align:right"><b>${x.c}/${x.n}</b> <span class="muted sm">${p}%</span></div></div>`; }).join('')}</div><p class="muted sm" style="margin-top:10px">Chủ đề dưới 50% là phần cần ôn lại trước.</p></div>`;
+}
 let RF = 'all';
 function vResult(h) {
   const total = h.qids.length, wrong = h.qids.filter(id => (h.ans[id] || []).length && !isRight(BY[id], h.ans[id])).length;
@@ -352,6 +375,7 @@ function vResult(h) {
       <p class="muted" style="margin-top:4px">${h.correct}/${total} câu đúng${h.limit ? ` · giới hạn ${Math.round(h.limit / 60)} phút` : ''}</p>
       <div class="stats"><div><b style="color:var(--ok)">${h.correct}</b><span>Đúng</span></div><div><b style="color:var(--bad)">${wrong}</b><span>Sai</span></div><div><b>${skip}</b><span>Bỏ trống</span></div><div><b>${mmss((h.end - h.start) / 1000)}</b><span>Thời gian</span></div></div>
       <div class="row" style="margin-top:18px"><button class="btn pri" data-a="retry-wrong" data-id="${h.id}" ${wrong + skip ? '' : 'disabled'}>${ic('refresh', 16)} Luyện lại câu sai</button><button class="btn" data-a="nav" data-h="#/exam">${ic('timer', 16)} Làm đề mới</button></div></div></div></div>
+    ${topicBreakdown(h)}
     <div class="row" style="justify-content:space-between;margin-bottom:14px"><h2 style="font-size:18px">Xem lại bài làm</h2><div class="tabs" style="flex-wrap:wrap">${kinds.map(([k, l, n]) => `<button class="tab ${RF === k ? 'on' : ''}" data-a="rf" data-f="${k}">${l} <span class="muted">${n}</span></button>`).join('')}</div></div>
     <div class="grid">${items.length ? items.map(({ id, n }) => `<div class="card qcard" style="padding:22px">${qBody(BY[id], h.opts[id], h.ans[id] || [], true, n + 1, total, id)}</div>`).join('') : `<div class="card empty">${ic('check')}<p>Không có câu nào trong mục này.</p></div>`}</div>`);
 }
@@ -474,18 +498,18 @@ const A = {
   bf: d => { BF = d.f; render(); },
   rf: d => { RF = d.f; render(); },
   quick: d => { PF = d.f; startPracticeFrom(d.f); },
-  'rv-start': d => {
-    const ids = RV.filter(q => d.t === 'all' || q.topic === d.t).map(q => q.id); if (!ids.length) return;
-    const go_ = () => startSession(newSession('practice', shuf(ids)));
-    if (S.session) confirmBox({ title: 'Thay thế phiên đang làm?', text: 'Bài làm dở hiện tại sẽ bị xoá.', ok: 'Bắt đầu mới', danger: true }).then(v => v && go_()); else go_();
-  },
+  tp: d => { if (d.k === 'all') TSEL.clear(); else if (TSEL.has(d.k)) TSEL.delete(d.k); else TSEL.add(d.k); render(); },
+  'topic-practice': d => { TSEL = new Set([d.t]); PF = 'all'; go('#/practice'); },
+  'topic-bad': d => { const ids = inTopic(d.t).filter(q => status(q.id) === 'bad').map(q => q.id); replaceThen(() => startSession(newSession('practice', shuf(ids)))); },
+  'topic-exam': d => { TSEL = new Set([d.t]); const n = tCount(d.t), st = S.settings, cnt = Math.min(n, 20); st.examCount = cnt; st.examMin = Math.max(5, Math.round(cnt * 1.2)); save(); go('#/exam'); },
   'start-practice': () => startPracticeFrom(PF),
   'bank-practice': () => { const ids = bankIds(); if (!ids.length) return toast('Không có câu nào để luyện tập'); startSession(newSession('practice', PORDER === 'seq' ? ids : shuf(ids))); },
   'start-exam': async () => {
-    const cnt = clamp(parseInt($('#ec').value) || 50, 5, Q.length), min = clamp(parseInt($('#em').value) || 60, 5, 300);
+    const pool = scoped(); if (!pool.length) return toast('Chưa có câu hỏi trong phạm vi đã chọn');
+    const cnt = clamp(parseInt($('#ec').value) || 50, 1, pool.length), min = clamp(parseInt($('#em').value) || 60, 5, 300);
     S.settings.examCount = cnt; S.settings.examMin = min; save();
     if (S.session && !(await confirmBox({ title: 'Thay thế phiên đang làm?', text: 'Bài làm dở hiện tại sẽ bị xoá.', ok: 'Bắt đầu mới', danger: true }))) return;
-    startSession(newSession('exam', shuf(Q.map(q => q.id)).slice(0, cnt), min * 60));
+    startSession(newSession('exam', pickBalanced(pool, cnt), min * 60));
   },
   'tg-sound': () => { S.settings.sound = !S.settings.sound; save(); render(); sfx('ok'); },
   'tg-shuffle': () => { S.settings.shuffle = !S.settings.shuffle; save(); render(); },
@@ -530,6 +554,16 @@ const A = {
   import: () => $('#imp').click(),
   reset: async () => { if (await confirmBox({ title: 'Xoá toàn bộ dữ liệu?', text: 'Tiến độ, lịch sử, đánh dấu và cài đặt sẽ bị xoá vĩnh viễn.', ok: 'Xoá tất cả', danger: true })) { S = DEF(); save(); theme(); toast('Đã xoá dữ liệu'); render(); } }
 };
+function replaceThen(fn) {
+  if (S.session) confirmBox({ title: 'Thay thế phiên đang làm?', text: 'Bài làm dở hiện tại sẽ bị xoá.', ok: 'Bắt đầu mới', danger: true }).then(v => v && fn()); else fn();
+}
+/* Lấy cnt câu, chia đều theo chủ đề (vòng tròn) rồi xáo trộn. */
+function pickBalanced(pool, cnt) {
+  const g = {}; shuf(pool.map(q => q)).forEach(q => (g[q.topic] = g[q.topic] || []).push(q.id));
+  const lists = shuf(Object.values(g)), out = [];
+  while (out.length < cnt && lists.some(l => l.length)) lists.forEach(l => { if (l.length && out.length < cnt) out.push(l.shift()); });
+  return shuf(out);
+}
 function startPracticeFrom(f) {
   const ids = poolFor(f); if (!ids.length) return toast('Không có câu nào trong nhóm này');
   const go_ = () => startSession(newSession('practice', PORDER === 'seq' ? ids : shuf(ids)));

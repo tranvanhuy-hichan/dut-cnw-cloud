@@ -253,3 +253,11 @@ input[type=search]{width:100%}
 .qtext .code code{font:inherit}
 .qtext{font-weight:600}
 .ans .t.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;white-space:pre-wrap;word-break:break-word}
+
+/* chủ đề */
+.prog{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--ok);border-radius:99px;transition:width .3s}
+.run-top .prog i{background:var(--brand)}
+button.chip.tp{cursor:pointer;font-family:inherit}
+button.chip.tp:hover{border-color:var(--brand)}
+details>summary{list-style-position:inside}
