@@ -63,6 +63,7 @@ const P = {
   refresh: '<path d="M20 11a8 8 0 10-2.3 6M20 4v7h-7"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/>',
   bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   graduate: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5M22 9v6"/>'
 };
 const ic = (n, s) => `<svg viewBox="0 0 24 24"${s ? ` style="width:${s}px;height:${s}px"` : ''}>${P[n]}</svg>`;
@@ -193,6 +194,18 @@ function courseSwitch(cls = '') {
   return `<div class="cswitch ${cls}" role="group" aria-label="Chọn môn học">${Object.values(window.COURSES).map(c =>
     `<button class="${c.id === CRS.id ? 'on' : ''}" data-a="course" data-c="${c.id}" ${c.id === CRS.id ? 'aria-current="true"' : ''}>${ic(c.icon, 15)}<span>${c.short}</span></button>`).join('')}</div>`;
 }
+/* Thanh dưới trên điện thoại: 5 nút, nút giữa mở menu chứa các mục còn lại */
+const BAR_L = ['', 'practice'], BAR_R = ['topics', 'exam'];
+function bottomBar(active) {
+  const nv = h => NAV.find(n => n[0] === h);
+  const btn = h => { const [, i, l] = nv(h); return `<button class="bn ${active === h ? 'on' : ''}" data-a="nav" data-h="#/${h}">${ic(i)}<span>${l}</span></button>`; };
+  const more = NAV.filter(n => ![...BAR_L, ...BAR_R].includes(n[0])), inMore = more.some(n => n[0] === active), bad = counts(false).bad;
+  return `<div class="msheet" id="msheet" hidden><div class="mback" data-a="menu"></div><div class="mpanel" role="menu">
+      <div class="mgrid">${more.map(([h, i, l]) => `<button class="mi ${active === h ? 'on' : ''}" data-a="nav" data-h="#/${h}" role="menuitem">${ic(i)}<span>${l}</span>${h === 'bank' && bad ? `<em class="bd">${bad}</em>` : ''}</button>`).join('')}</div></div></div>
+    <nav class="bnav" aria-label="Điều hướng chính">${BAR_L.map(btn).join('')}
+      <button class="bn mid ${inMore ? 'on' : ''}" data-a="menu" aria-label="Thêm" aria-expanded="false"><b>${ic('menu')}</b><span>Thêm</span></button>
+      ${BAR_R.map(btn).join('')}</nav>`;
+}
 function shell(active, body) {
   const bad = counts(false).bad;
   return `<div class="shell"><nav class="side" aria-label="Điều hướng">
@@ -200,7 +213,7 @@ function shell(active, body) {
     ${courseSwitch()}
     ${NAV.map(([h, i, l]) => `<button class="nav-l ${active === h ? 'on' : ''}" data-a="nav" data-h="#/${h}">${ic(i)}<span>${l}</span>${h === 'bank' && bad ? `<em class="bd" style="font-style:normal" title="Câu làm sai">${bad}</em>` : ''}</button>`).join('')}
     <div class="sp"></div><div class="side-foot">${Q.length} câu · lưu tự động trên thiết bị</div></nav>
-    <div class="main"><div class="top"><div class="logo">${ic(CRS.icon)}</div><b>${APP_NAME}</b>${courseSwitch('sm')}</div>${body}</div></div>`;
+    <div class="main"><div class="top"><div class="logo">${ic(CRS.icon)}</div><b>${APP_NAME}</b>${courseSwitch('sm')}</div>${body}</div>${bottomBar(active)}</div>`;
 }
 const page = (t, sub, inner, right = '') =>
   `<div class="page"><div class="ph"><div><h1>${t}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${right}</div>${inner}</div>`;
@@ -679,6 +692,7 @@ function lockCheck() {
 function startSession(sess) { S.session = sess; save(); if (S.settings.strict) enterFs(); go('#/run'); }
 const A = {
   'strict-go': () => enterFs().then(strictGate),
+  menu: () => { const m = $('#msheet'); if (!m) return; m.hidden = !m.hidden; const b = $('.bn.mid'); if (b) b.setAttribute('aria-expanded', String(!m.hidden)); },
   nav: d => { if (d.h === '#/practice') { TSEL.clear(); PF = 'all'; PM = 'free'; PORDER = 'random'; } go(d.h); },
   course: d => {
     if (d.c === CRS.id) return;

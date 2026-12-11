@@ -12,6 +12,9 @@
 - **Câu hỏi có code**: khối code tô màu cú pháp (PHP, JSP/Java, SQL, HTML, JS, CSS) và nút sao chép.
 - Ngân hàng câu hỏi (tra cứu, tìm kiếm, đánh dấu), lịch sử làm bài, xuất/nhập tiến độ, 4 giao diện: Tự động, Sáng, Sáng ấm, Tối.
 
+- **Di động & PWA**: thanh dưới 5 nút (nút giữa "Thêm" mở menu các mục còn lại), khoá zoom, nút Câu trước / Câu sau ghim ở đáy khi làm bài. Có thể "Thêm vào màn hình chính" để cài như app và dùng offline (service worker `sw.js`, `manifest.webmanifest`, icon trong `icons/`). Khi thêm file mới vào app, cập nhật danh sách `CORE` và đổi `CACHE` trong `sw.js`.
+- **Chế độ nghiêm túc**: toàn màn hình, viền đỏ; rời chuột/tab bị tính vi phạm, quá 4 lần bị đuổi khỏi bài và khoá 2 phút.
+
 ## Chạy
 
 Chỉ cần serve thư mục này bằng một web server tĩnh bất kỳ:
