@@ -299,9 +299,9 @@ details>summary{list-style-position:inside}
 :root[data-theme=paper] .cb{--cb-bg:#fbf6ea;--cb-h:#f1e8d3;--cb-line:#e0d4b8}
 
 /* chế độ nghiêm túc */
-body.strict::after{content:"";position:fixed;inset:0;border:7px solid #e11d2e;box-shadow:inset 0 0 28px rgba(225,29,46,.55);pointer-events:none;z-index:9999}
-body.strict.alarm::after{animation:alarm .5s 4}
-@keyframes alarm{50%{border-color:#fff;box-shadow:inset 0 0 70px #e11d2e}}
+body.strict::after{content:"";position:fixed;inset:0;border:3px solid #e11d2e;pointer-events:none;z-index:9999}
+body.strict.alarm::after{animation:alarm .4s 2}
+@keyframes alarm{50%{border-width:6px}}
 .viol{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:#e11d2e;padding:4px 9px;border:1px solid #e11d2e;border-radius:999px}
 .viol svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2}
 .viol.hit{animation:vhit .6s}

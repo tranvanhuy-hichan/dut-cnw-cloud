@@ -604,14 +604,14 @@ function strictGate() {
   o.innerHTML = `<div><h2>Chế độ nghiêm túc</h2><p>Bài làm cần chạy toàn màn hình. Giữ chuột trong màn hình, không chuyển tab.</p><button class="btn pri lg" data-a="strict-go">${ic('play')} Vào chế độ nghiêm túc</button></div>`;
   document.body.appendChild(o);
 }
-function siren() {
+function siren() { /* tiếng "boing" vui tai thay cho còi chói */
   try {
     _ac = _ac || new (window.AudioContext || window.webkitAudioContext)();
     if (_ac.state === 'suspended') _ac.resume();
     const t0 = _ac.currentTime, o = _ac.createOscillator(), g = _ac.createGain();
-    o.type = 'square'; o.frequency.setValueAtTime(880, t0); o.frequency.linearRampToValueAtTime(520, t0 + .3); o.frequency.linearRampToValueAtTime(880, t0 + .6);
-    g.gain.value = .09; g.gain.setValueAtTime(.09, t0 + .55); g.gain.linearRampToValueAtTime(0.0001, t0 + .65);
-    o.connect(g); g.connect(_ac.destination); o.start(t0); o.stop(t0 + .7);
+    o.type = 'sine'; o.frequency.setValueAtTime(300, t0); o.frequency.exponentialRampToValueAtTime(900, t0 + .12); o.frequency.exponentialRampToValueAtTime(380, t0 + .32);
+    g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(.16, t0 + .02); g.gain.exponentialRampToValueAtTime(.0001, t0 + .34);
+    o.connect(g); g.connect(_ac.destination); o.start(t0); o.stop(t0 + .36);
   } catch (e) {}
 }
 function violate(why) {
@@ -627,9 +627,11 @@ function violate(why) {
   try {
     const ss = window.speechSynthesis; if (!ss) return;
     ss.cancel();
-    const u = new SpeechSynthesisUtterance('Làm nghiêm túc đi ông bạn ê'); u.lang = 'vi-VN'; u.rate = .95; u.volume = 1;
-    const vv = ss.getVoices().find(x => /^vi/i.test(x.lang)); if (vv) u.voice = vv;
-    setTimeout(() => ss.speak(u), 650);
+    const vs = ss.getVoices().filter(x => /^vi/i.test(x.lang));
+    if (!vs.length) return; /* không có giọng tiếng Việt thì chỉ phát tiếng boing, không đọc bằng giọng ngoại */
+    const u = new SpeechSynthesisUtterance('Ê ê ê! Làm nghiêm túc đi ông bạn ê!'); u.lang = 'vi-VN'; u.rate = 1.05; u.pitch = 1.5; u.volume = 1;
+    u.voice = vs.find(x => /online|natural|google/i.test(x.name)) || vs[0];
+    setTimeout(() => ss.speak(u), 350);
   } catch (e) {}
 }
 document.addEventListener('mouseleave', () => violate('chuột rời khỏi màn hình'));
