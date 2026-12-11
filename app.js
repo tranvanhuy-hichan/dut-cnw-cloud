@@ -579,6 +579,7 @@ function startTimer(s) {
 }
 
 /* ---------- chế độ nghiêm túc ---------- */
+const LOCK_SEC = 120; /* thời gian bị khoá sau khi bị đuổi */
 const MAX_VIOL = 4; /* vi phạm quá số lần này thì bị đuổi khỏi bài */
 let strictOn = false, wasFs = false, lastViol = 0;
 const inFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
@@ -615,9 +616,10 @@ function violate(why) {
   document.body.classList.remove('alarm'); void document.body.offsetWidth; document.body.classList.add('alarm');
   if (s.viol > MAX_VIOL) {
     const exam = s.type === 'exam';
-    toast(`Vi phạm quá ${MAX_VIOL} lần — bạn bị đuổi khỏi bài làm`);
-    if (!exam && !Object.keys(s.ans).length) { S.session = null; save(); go('#/practice'); return; }
-    RF = 'all'; const f = finalize(s); go('#/result/' + f.id); return;
+    S.lockUntil = Date.now() + LOCK_SEC * 1000; save();
+    if (!exam && !Object.keys(s.ans).length) { S.session = null; save(); go('#/practice'); }
+    else { RF = 'all'; const f = finalize(s); go('#/result/' + f.id); }
+    lockCheck(); return;
   }
   toast(`Vi phạm ${s.viol}/${MAX_VIOL}: ${why}` + (s.viol === MAX_VIOL ? ' — lần nữa là bị đuổi!' : ''));
 }
@@ -628,6 +630,22 @@ window.addEventListener('blur', () => violate('rời khỏi cửa sổ'));
 document.addEventListener('visibilitychange', () => { if (document.hidden) violate('chuyển tab'); });
 const onFs = () => { const f = inFs(); if (wasFs && !f) violate('thoát toàn màn hình'); wasFs = f; strictGate(); };
 document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs);
+
+/* Khoá thao tác sau khi bị đuổi: lưu thời điểm mở khoá nên tải lại trang cũng không né được */
+let lockTimer = null;
+function lockCheck() {
+  const left = Math.ceil(((S.lockUntil || 0) - Date.now()) / 1000);
+  let o = $('#lock-ov');
+  if (left <= 0) { clearInterval(lockTimer); lockTimer = null; o?.remove(); if (S.lockUntil) { S.lockUntil = 0; save(); } return; }
+  if (!o) {
+    o = document.createElement('div'); o.id = 'lock-ov';
+    o.innerHTML = `<div><h2>Bạn đã bị đuổi khỏi bài làm</h2><p>Vi phạm quá ${MAX_VIOL} lần. Mọi thao tác bị khoá, hãy ngồi yên và nghĩ lại nhé.</p><div class="cd" id="lock-cd"></div></div>`;
+    document.body.appendChild(o); document.activeElement?.blur?.();
+  }
+  $('#lock-cd').textContent = mmss(left);
+  if (!lockTimer) lockTimer = setInterval(lockCheck, 500);
+}
+['keydown', 'keyup', 'keypress', 'contextmenu'].forEach(t => document.addEventListener(t, e => { if ((S.lockUntil || 0) > Date.now()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true));
 
 /* ---------- actions ---------- */
 function startSession(sess) { S.session = sess; save(); if (S.settings.strict) enterFs(); go('#/run'); }
@@ -755,4 +773,5 @@ document.addEventListener('keydown', e => {
 
 theme();
 render();
+lockCheck();
 })();
