@@ -317,11 +317,20 @@ function vPractice() {
 }
 
 /* ---------- views: topics (ôn tập theo chủ đề) ---------- */
+const lastTs = qs => qs.reduce((m, q) => Math.max(m, stat(q.id).ts || 0), 0);
+function ago(t) {
+  if (!t) return 'chưa làm';
+  const m = Math.floor((Date.now() - t) / 60000);
+  if (m < 1) return 'vừa xong'; if (m < 60) return m + ' phút trước';
+  const h = Math.floor(m / 60); if (h < 24) return h + ' giờ trước';
+  const d = Math.floor(h / 24); return d < 8 ? d + ' ngày trước' : fdate(t);
+}
 function vTopics() {
   const s = S.session;
   const card = t => {
-    const qs = inTopic(t.k), done = qs.filter(q => stat(q.id).n).length, ok = qs.filter(q => status(q.id) === 'ok').length, bad = qs.filter(q => status(q.id) === 'bad').length;
+    const qs = inTopic(t.k), done = qs.filter(q => stat(q.id).n).length, ok = qs.filter(q => status(q.id) === 'ok').length, bad = qs.filter(q => status(q.id) === 'bad').length, last = lastTs(qs);
     return `<div class="card"><h2>${esc(t.t)}</h2><div class="muted sm" style="margin-bottom:10px">${qs.length} câu · đã làm ${done} · đã nắm ${ok}${bad ? ` · <span style="color:var(--bad)">sai ${bad}</span>` : ''}</div>
+      <div class="muted sm" style="margin-bottom:10px" title="${last ? fdate(last) : ''}">${ic('clock', 13)} Làm gần nhất: <b>${ago(last)}</b>${last ? ` · ${fdate(last)}` : ''}</div>
       <div class="prog" style="margin-bottom:12px"><i style="width:${qs.length ? ok / qs.length * 100 : 0}%"></i></div>
       <details style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:600">Tóm tắt kiến thức cần nhớ</summary><ul class="rules" style="margin:10px 0 0">${t.note.map(n => `<li>${esc(n)}</li>`).join('')}</ul></details>
       <div class="row"><button class="btn pri" data-a="topic-practice" data-t="${t.k}">${ic('play', 16)} Luyện tập</button><button class="btn" data-a="topic-exam" data-t="${t.k}">${ic('timer', 16)} Thi thử chủ đề</button>${bad ? `<button class="btn" data-a="topic-bad" data-t="${t.k}">${ic('refresh', 16)} Câu sai (${bad})</button>` : ''}</div></div>`;
