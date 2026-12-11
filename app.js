@@ -69,7 +69,7 @@ const ic = (n, s) => `<svg viewBox="0 0 24 24"${s ? ` style="width:${s}px;height
 
 /* ---------- state ---------- */
 const DEF = () => ({ stats: {}, flags: {}, history: [], session: null,
-  settings: { theme: 'auto', shuffle: true, examCount: 50, examMin: 60, pass: 5, sound: true, step: 15, examSort: true, examBal: true } });
+  settings: { theme: 'auto', shuffle: true, examCount: 50, examMin: 60, pass: 5, sound: true, step: 15, examSort: true, examBal: true, strict: true } });
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
@@ -210,6 +210,7 @@ function render() {
   const [r, a] = route();
   const s = S.session;
   document.body.classList.toggle('running', r === 'run');
+  strictSync(r === 'run' && !!s && S.settings.strict);
   let html, active = r;
   if (r === 'run') {
     if (!s) return go('#/');
@@ -456,6 +457,7 @@ function vSettings() {
       <div class="field"><span class="lbl">Chủ đề</span><div class="tabs" style="align-self:flex-start">${th.map(([k, l]) => `<button class="tab ${st.theme === k ? 'on' : ''}" data-a="theme" data-t="${k}">${l}</button>`).join('')}</div></div>
       <div class="switch"><div><b>Xáo trộn đáp án</b><div class="muted sm">Áp dụng cho phiên mới</div></div><button class="tg ${st.shuffle ? 'on' : ''}" data-a="tg-shuffle" role="switch" aria-checked="${st.shuffle}" aria-label="Xáo trộn đáp án"></button></div>
       <div class="switch"><div><b>Âm thanh</b><div class="muted sm">Tiếng đúng / sai khi chọn đáp án</div></div><button class="tg ${st.sound ? 'on' : ''}" data-a="tg-sound" role="switch" aria-checked="${st.sound}" aria-label="Âm thanh"></button></div>
+      <div class="switch"><div><b>Chế độ nghiêm túc</b><div class="muted sm">Khi bắt đầu làm bài: toàn màn hình, viền đỏ; rời chuột khỏi màn hình hoặc chuyển tab sẽ bị tính vi phạm và có tiếng nhắc</div></div><button class="tg ${st.strict ? 'on' : ''}" data-a="tg" data-k="strict" role="switch" aria-checked="${st.strict}" aria-label="Chế độ nghiêm túc"></button></div>
       <div class="switch"><div><b>Điểm đạt</b><div class="muted sm">Thang điểm 10</div></div><input id="sp" type="number" min="1" max="10" step="0.5" value="${st.pass}" style="width:80px"></div></div>
       <div class="card"><h2>Dữ liệu</h2><p class="muted sm" style="margin-bottom:16px">Tiến độ được lưu trong trình duyệt của bạn. Hãy xuất file để sao lưu hoặc chuyển sang thiết bị khác.</p>
       <div class="row"><button class="btn" data-a="export">${ic('dl', 16)} Xuất tiến độ</button><button class="btn" data-a="import">${ic('ul', 16)} Nhập tiến độ</button><button class="btn dng" data-a="reset">${ic('trash', 16)} Xoá toàn bộ</button></div>
@@ -549,6 +551,7 @@ function runView(s) {
     <div class="ttl">${ic(exam ? 'timer' : 'book')}<span class="lb">${exam ? 'Thi thử' : esc(s.title || 'Luyện tập')}</span></div>
     <div class="prog" role="progressbar" aria-valuenow="${done}" aria-valuemax="${s.qids.length}"><i style="width:${(exam ? done : checkedN) / s.qids.length * 100}%"></i></div>
     ${exam && !s.limit ? '' : `<div class="timer" id="tm" title="${exam ? 'Thời gian còn lại' : 'Thời gian đã luyện tập'}">${ic('clock', 16)}<span id="tmv">--:--</span></div>`}
+    ${S.settings.strict ? `<span class="viol" id="viol" title="Số lần vi phạm (rời chuột / rời tab / thoát toàn màn hình)">${ic('alert', 14)}<b id="violn">${s.viol || 0}</b></span>` : ''}
     <button class="btn sm ghost" data-a="exit-run" title="Thoát, tiến độ vẫn được lưu">Thoát</button>
     <button class="btn pri sm" data-a="finish">${exam ? 'Nộp bài' : 'Kết thúc'}</button></div></div>
   <div class="page" style="padding-top:22px"><div class="run">
@@ -575,9 +578,72 @@ function startTimer(s) {
   upd(); tick = setInterval(upd, 500);
 }
 
+/* ---------- chế độ nghiêm túc ---------- */
+let strictOn = false, wasFs = false, lastViol = 0;
+const inFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function enterFs() {
+  const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!f) return Promise.resolve();
+  try { return Promise.resolve(f.call(el)).catch(() => {}); } catch (e) { return Promise.resolve(); }
+}
+function strictSync(on) {
+  document.body.classList.toggle('strict', on);
+  const old = $('#strict-ov');
+  if (on === strictOn) { if (on) strictGate(); return; }
+  strictOn = on;
+  if (on) { enterFs().then(strictGate); strictGate(); }
+  else { old?.remove(); wasFs = false; if (inFs()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document); window.speechSynthesis?.cancel(); }
+}
+/* Chưa toàn màn hình (vd. tải lại trang): chặn bằng lớp phủ, bấm để vào lại */
+function strictGate() {
+  if (!strictOn) return;
+  const has = $('#strict-ov');
+  if (inFs() || !(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) { has?.remove(); wasFs = inFs(); return; }
+  if (has) return;
+  const o = document.createElement('div'); o.id = 'strict-ov';
+  o.innerHTML = `<div><h2>Chế độ nghiêm túc</h2><p>Bài làm cần chạy toàn màn hình. Giữ chuột trong màn hình, không chuyển tab.</p><button class="btn pri lg" data-a="strict-go">${ic('play')} Vào chế độ nghiêm túc</button></div>`;
+  document.body.appendChild(o);
+}
+function siren() {
+  try {
+    _ac = _ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (_ac.state === 'suspended') _ac.resume();
+    const t0 = _ac.currentTime, o = _ac.createOscillator(), g = _ac.createGain();
+    o.type = 'square'; o.frequency.setValueAtTime(880, t0); o.frequency.linearRampToValueAtTime(520, t0 + .3); o.frequency.linearRampToValueAtTime(880, t0 + .6);
+    g.gain.value = .09; g.gain.setValueAtTime(.09, t0 + .55); g.gain.linearRampToValueAtTime(0.0001, t0 + .65);
+    o.connect(g); g.connect(_ac.destination); o.start(t0); o.stop(t0 + .7);
+  } catch (e) {}
+}
+function violate(why) {
+  const s = S.session;
+  if (!strictOn || !s || document.querySelector('.ov')) return;
+  const now = Date.now(); if (now - lastViol < 2500) return; lastViol = now;
+  s.viol = (s.viol || 0) + 1; save();
+  const n = $('#violn'); if (n) n.textContent = s.viol;
+  const v = $('#viol'); if (v) { v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); }
+  document.body.classList.remove('alarm'); void document.body.offsetWidth; document.body.classList.add('alarm');
+  toast('Vi phạm #' + s.viol + ': ' + why);
+  siren();
+  try {
+    const ss = window.speechSynthesis; if (!ss) return;
+    ss.cancel();
+    const u = new SpeechSynthesisUtterance('Làm nghiêm túc đi ông bạn ê'); u.lang = 'vi-VN'; u.rate = .95; u.volume = 1;
+    const vv = ss.getVoices().find(x => /^vi/i.test(x.lang)); if (vv) u.voice = vv;
+    setTimeout(() => ss.speak(u), 650);
+  } catch (e) {}
+}
+document.addEventListener('mouseleave', () => violate('chuột rời khỏi màn hình'));
+document.documentElement.addEventListener('mouseleave', () => violate('chuột rời khỏi màn hình'));
+document.addEventListener('mouseout', e => { if (!e.relatedTarget && !e.toElement && (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= innerWidth || e.clientY >= innerHeight)) violate('chuột rời khỏi màn hình'); });
+window.addEventListener('blur', () => violate('rời khỏi cửa sổ'));
+document.addEventListener('visibilitychange', () => { if (document.hidden) violate('chuyển tab'); });
+const onFs = () => { const f = inFs(); if (wasFs && !f) violate('thoát toàn màn hình'); wasFs = f; strictGate(); };
+document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs);
+
 /* ---------- actions ---------- */
-function startSession(sess) { S.session = sess; save(); go('#/run'); }
+function startSession(sess) { S.session = sess; save(); if (S.settings.strict) enterFs(); go('#/run'); }
 const A = {
+  'strict-go': () => enterFs().then(strictGate),
   nav: d => { if (d.h === '#/practice') { TSEL.clear(); PF = 'all'; PM = 'free'; PORDER = 'random'; } go(d.h); },
   course: d => {
     if (d.c === CRS.id) return;
