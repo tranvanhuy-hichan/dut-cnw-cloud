@@ -359,3 +359,15 @@ img{max-width:100%}
 @media(display-mode:standalone){body{-webkit-touch-callout:none}}
 
 @media(max-width:820px){.g2{grid-template-columns:minmax(0,1fr)}}
+
+/* mobile: bỏ khung thẻ lớn bao ngoài, chỉ giữ thẻ nhỏ (chủ đề, mẹo, ô thống kê, banner) */
+@media(max-width:820px){
+  .page .card{background:none;border:0;box-shadow:none;border-radius:0;padding:0;margin-bottom:8px}
+  .page .card.hero,.page .card.kpi,.page .items>.card{background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:var(--r);padding:16px;margin-bottom:0}
+  .page .card.hero{background:linear-gradient(135deg,#4338ca,#6d28d9 70%,#7c3aed);border:0;padding:20px}
+  .page .card.empty{padding:20px 0}
+  .page .card[style*="background"]{padding:14px;border:1px solid;border-radius:var(--r)}
+  .page .grid{gap:18px}
+  .card h2{font-size:16px;margin-bottom:12px}
+  .pal{margin-top:6px}
+}

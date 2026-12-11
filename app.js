@@ -352,7 +352,7 @@ function vTopics() {
   };
   return page('Chủ đề', `${Q.length} câu hỏi chia thành ${TOP.length} chủ đề. Đọc tóm tắt, luyện tập từng chủ đề, rồi thi thử để kiểm tra.`, `
     ${s ? `<div class="card" style="margin-bottom:18px;border-color:var(--warn-line);background:var(--warn-bg)"><div class="row" style="justify-content:space-between"><span><b>Bạn có một phiên chưa hoàn thành.</b> <span class="muted">Bắt đầu phiên mới sẽ thay thế nó.</span></span><button class="btn sm" data-a="nav" data-h="#/run">Tiếp tục</button></div></div>` : ''}
-    <div class="grid g2" style="align-items:start">${TOP.map(card).join('')}</div>`);
+    <div class="grid g2 items" style="align-items:start">${TOP.map(card).join('')}</div>`);
 }
 
 /* ---------- views: tips (mẹo thi) ---------- */
@@ -367,7 +367,7 @@ function vTips() {
   const bad = Q.filter(q => status(q.id) === 'bad').length;
   return page('Mẹo thi', 'Tổng hợp mẹo nhớ nhanh và các bẫy hay gặp theo từng chủ đề. Đọc lướt trước giờ thi.', `
     ${gen ? `<div class="card" style="margin-bottom:18px;background:var(--brand-50);border-color:var(--brand-100)"><h2>${ic('bolt')} Chiến thuật làm bài trắc nghiệm</h2><div class="tips">${gen.items.map(i => `<div class="tip"><b>${esc(i.t)}</b><p>${esc(i.d)}</p></div>`).join('')}</div></div>` : ''}
-    <div class="grid g2" style="align-items:start">${T.map(sec).join('')}</div>
+    <div class="grid g2 items" style="align-items:start">${T.map(sec).join('')}</div>
     ${bad ? `<div class="card" style="margin-top:18px"><div class="row" style="justify-content:space-between"><span><b>Ôn nhanh các câu bạn làm sai</b><div class="muted sm">${bad} câu đang ở trạng thái "làm sai"</div></span><button class="btn pri" data-a="quick" data-f="bad" data-all="1">${ic('refresh', 16)} Ôn câu sai</button></div></div>` : ''}`);
 }
 
