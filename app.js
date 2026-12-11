@@ -606,6 +606,19 @@ function strictGate() {
   o.innerHTML = `<div><h2>Chế độ nghiêm túc</h2><p>Bài làm cần chạy toàn màn hình. Giữ chuột trong màn hình, không chuyển tab.</p><button class="btn pri lg" data-a="strict-go">${ic('play')} Vào chế độ nghiêm túc</button></div>`;
   document.body.appendChild(o);
 }
+function alertSound() { /* tiếng cảnh báo 3 nốt, phát mỗi lần vi phạm (không phụ thuộc cài đặt âm thanh) */
+  try {
+    _ac = _ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (_ac.state === 'suspended') _ac.resume();
+    const t0 = _ac.currentTime;
+    [[784, 0], [587, .17], [784, .34]].forEach(([f, d]) => {
+      const o = _ac.createOscillator(), g = _ac.createGain();
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(.0001, t0 + d); g.gain.exponentialRampToValueAtTime(.3, t0 + d + .02); g.gain.exponentialRampToValueAtTime(.0001, t0 + d + .15);
+      o.connect(g); g.connect(_ac.destination); o.start(t0 + d); o.stop(t0 + d + .17);
+    });
+  } catch (e) {}
+}
 function violate(why) {
   const s = S.session;
   if (!strictOn || !s || document.querySelector('.ov')) return;
@@ -614,6 +627,7 @@ function violate(why) {
   const n = $('#violn'); if (n) n.textContent = Math.min(s.viol, MAX_VIOL);
   const v = $('#viol'); if (v) { v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); }
   document.body.classList.remove('alarm'); void document.body.offsetWidth; document.body.classList.add('alarm');
+  alertSound();
   if (s.viol > MAX_VIOL) {
     const exam = s.type === 'exam';
     S.lockUntil = Date.now() + LOCK_SEC * 1000; save();
