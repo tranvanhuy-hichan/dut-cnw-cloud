@@ -1,5 +1,5 @@
 /* Service worker: dùng được offline. Đổi CACHE khi cần buộc làm mới toàn bộ. */
-const CACHE = 'onthi-20261212a';
+const CACHE = 'onthi-20261212b';
 const CORE = [
  "./",
  "index.html",
